@@ -24,9 +24,12 @@ export default async function AdminDashboardPage() {
   const weekEnd = new Date(todayStart);
   weekEnd.setDate(weekEnd.getDate() + 7);
 
+  // Exclude in-progress holds (customer still filling in the wizard) from
+  // every dashboard number and list — only completed bookings count here.
   let appointmentsQuery = supabase
     .from("appointments")
     .select("id, start_at, status, customer_name, total_price, staff_id")
+    .is("hold_expires_at", null)
     .order("start_at", { ascending: false })
     .limit(8);
 
@@ -39,12 +42,14 @@ export default async function AdminDashboardPage() {
       ? supabase.from("appointments").select("id", { count: "exact", head: true }).eq("staff_id", admin.staffId)
       : supabase.from("appointments").select("id", { count: "exact", head: true })
     )
+      .is("hold_expires_at", null)
       .gte("start_at", todayStart.toISOString())
       .lt("start_at", todayEnd.toISOString()),
     (admin.role === "staff" && admin.staffId
       ? supabase.from("appointments").select("id", { count: "exact", head: true }).eq("staff_id", admin.staffId)
       : supabase.from("appointments").select("id", { count: "exact", head: true })
     )
+      .is("hold_expires_at", null)
       .gte("start_at", todayStart.toISOString())
       .lt("start_at", weekEnd.toISOString()),
     appointmentsQuery,
@@ -90,7 +95,7 @@ export default async function AdminDashboardPage() {
               <tbody>
                 {recent.map((row) => (
                   <tr key={row.id} className="border-b border-neutral-100 last:border-0">
-                    <td className="px-4 py-3 text-neutral-900">{row.customer_name}</td>
+                    <td className="px-4 py-3 text-neutral-900">{row.customer_name ?? "—"}</td>
                     <td className="px-4 py-3 text-neutral-500">
                       {new Date(row.start_at).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" })}
                     </td>

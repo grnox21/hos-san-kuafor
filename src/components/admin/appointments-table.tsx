@@ -71,7 +71,14 @@ export function AppointmentsTable({
     void (async () => {
       setLoading(true);
       const supabase = createClient();
-      let query = supabase.from("appointments").select("*").order("start_at", { ascending: false }).limit(150);
+      // Exclude in-progress holds (customer still filling in the wizard) —
+      // admins only need to see bookings that were actually completed.
+      let query = supabase
+        .from("appointments")
+        .select("*")
+        .is("hold_expires_at", null)
+        .order("start_at", { ascending: false })
+        .limit(150);
 
       if (status !== "all") query = query.eq("status", status);
       if (staffFilter !== "all") query = query.eq("staff_id", staffFilter);
@@ -193,8 +200,8 @@ export function AppointmentsTable({
               {rows.map((row) => (
                 <tr key={row.id} className="border-b border-neutral-100 align-top last:border-0">
                   <td className="px-4 py-3">
-                    <p className="text-neutral-900">{row.customer_name}</p>
-                    <p className="text-xs text-neutral-500">{row.customer_phone}</p>
+                    <p className="text-neutral-900">{row.customer_name ?? "—"}</p>
+                    <p className="text-xs text-neutral-500">{row.customer_phone ?? "—"}</p>
                   </td>
                   <td className="px-4 py-3 text-neutral-600">
                     {reschedulingId === row.id ? (

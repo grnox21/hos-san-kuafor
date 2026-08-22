@@ -52,6 +52,7 @@ export function CalendarView({
       let query = supabase
         .from("appointments")
         .select("*")
+        .is("hold_expires_at", null)
         .gte("start_at", weekStart.toISOString())
         .lt("start_at", weekEnd.toISOString())
         .order("start_at");
@@ -117,7 +118,7 @@ export function CalendarView({
                       title="Durumu değiştirmek için tıklayın"
                     >
                       <span className="font-medium">{new Date(r.start_at).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}</span>{" "}
-                      {r.customer_name}
+                      {r.customer_name ?? "—"}
                     </button>
                   ))}
                 </div>

@@ -1,14 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Check, Loader2, PartyPopper } from "lucide-react";
+import { Check, Loader2, PartyPopper, Timer } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { Service, StaffMember } from "@/lib/supabase/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea, FieldError } from "@/components/ui/input";
 import { siteConfig } from "@/lib/site-config";
+import { confirmHold, createHold, releaseHold } from "@/lib/booking/actions";
 
 const priceFormatter = new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 });
 
@@ -40,6 +41,15 @@ export function BookingWizard({ services, staff }: { services: Service[]; staff:
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
   const [suggestion, setSuggestion] = useState<{ date: string; slot: string } | null>(null);
 
+  // The hold reserves the slot the instant it's picked — before contact
+  // info is known — and expires a few minutes later if never confirmed.
+  const [holding, setHolding] = useState(false);
+  const [holdError, setHoldError] = useState<string | null>(null);
+  const [holdAppointmentId, setHoldAppointmentId] = useState<string | null>(null);
+  const [holdExpiresAt, setHoldExpiresAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const holdIdRef = useRef<string | null>(null);
+
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -60,6 +70,38 @@ export function BookingWizard({ services, staff }: { services: Service[]; staff:
   );
 
   const noStaffAvailable = staff.length === 0 || services.length === 0;
+
+  // Countdown, driven by the wall-clock expiry timestamp. secondsLeft is
+  // derived at render time (never desynced); the effect only subscribes to
+  // the clock and, in its callback, reacts once the hold has actually
+  // expired — never synchronously in the effect body itself.
+  const secondsLeft = holdExpiresAt ? Math.max(0, Math.round((holdExpiresAt - now) / 1000)) : null;
+
+  useEffect(() => {
+    if (!holdExpiresAt) return;
+    const interval = setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (current >= holdExpiresAt) {
+        // Hold expired without being confirmed — release the UI's grip on
+        // it and send the visitor back to pick a (fresh) slot.
+        setHoldAppointmentId(null);
+        holdIdRef.current = null;
+        setHoldExpiresAt(null);
+        setSelectedSlot(null);
+        setHoldError("Bu randevu için ayrılan süre doldu. Lütfen tekrar bir saat seçin.");
+        setStep(3);
+      }
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [holdExpiresAt]);
+
+  // Best-effort release on unmount (e.g. navigating away mid-flow).
+  useEffect(() => {
+    return () => {
+      if (holdIdRef.current) void releaseHold(holdIdRef.current);
+    };
+  }, []);
 
   async function fetchSlots(forDate: string, forStaff: string) {
     setSlotsLoading(true);
@@ -109,6 +151,35 @@ export function BookingWizard({ services, staff }: { services: Service[]; staff:
     if (staffId) void fetchSlots(date, staffId);
   }
 
+  async function releaseCurrentHold() {
+    if (holdIdRef.current) {
+      const id = holdIdRef.current;
+      holdIdRef.current = null;
+      setHoldAppointmentId(null);
+      setHoldExpiresAt(null);
+      void releaseHold(id);
+    }
+  }
+
+  async function pickSlot(slot: string) {
+    if (!staffId || holding) return;
+    setHoldError(null);
+    await releaseCurrentHold();
+    setSelectedSlot(slot);
+    setHolding(true);
+    const result = await createHold(staffId, selectedServiceIds, slot);
+    setHolding(false);
+    if (!result.ok) {
+      setSelectedSlot(null);
+      setHoldError(result.message);
+      if (staffId) void fetchSlots(date, staffId);
+      return;
+    }
+    holdIdRef.current = result.data!.appointmentId;
+    setHoldAppointmentId(result.data!.appointmentId);
+    setHoldExpiresAt(new Date(result.data!.holdExpiresAt).getTime());
+  }
+
   function validateContact() {
     const next: typeof errors = {};
     if (name.trim().length < 2) next.name = "Ad soyad gerekli.";
@@ -118,29 +189,31 @@ export function BookingWizard({ services, staff }: { services: Service[]; staff:
   }
 
   async function submit() {
-    if (!validateContact() || !staffId || !selectedSlot) return;
+    if (!validateContact() || !holdAppointmentId) return;
     setSubmitting(true);
     setSubmitError(null);
-    const supabase = createClient();
-    const { error } = await supabase.rpc("create_public_appointment", {
-      p_staff_id: staffId,
-      p_service_ids: selectedServiceIds,
-      p_start_at: selectedSlot,
-      p_customer_name: name.trim(),
-      p_customer_phone: phone.trim(),
-      p_customer_email: email.trim() || null,
-      p_note: note.trim() || null,
-      p_notify_customer: notify,
+    const result = await confirmHold({
+      appointmentId: holdAppointmentId,
+      customerName: name.trim(),
+      customerPhone: phone.trim(),
+      customerEmail: email.trim() || null,
+      note: note.trim() || null,
+      notifyCustomer: notify,
     });
     setSubmitting(false);
-    if (error) {
-      setSubmitError(
-        error.message === "SLOT_UNAVAILABLE"
-          ? "Bu saat az önce doldu. Lütfen başka bir saat seçin."
-          : "Randevu oluşturulamadı. Lütfen tekrar deneyin veya bizi arayın.",
-      );
+    if (!result.ok) {
+      setSubmitError(result.message);
+      if (result.message.includes("süre doldu")) {
+        holdIdRef.current = null;
+        setHoldAppointmentId(null);
+        setHoldExpiresAt(null);
+        setSelectedSlot(null);
+        setStep(3);
+        if (staffId) void fetchSlots(date, staffId);
+      }
       return;
     }
+    holdIdRef.current = null;
     setSuccess(true);
   }
 
@@ -184,6 +257,9 @@ export function BookingWizard({ services, staff }: { services: Service[]; staff:
       </motion.div>
     );
   }
+
+  const holdMinutes = secondsLeft !== null ? Math.floor(secondsLeft / 60) : null;
+  const holdSecs = secondsLeft !== null ? secondsLeft % 60 : null;
 
   return (
     <div>
@@ -312,11 +388,18 @@ export function BookingWizard({ services, staff }: { services: Service[]; staff:
               min={todayIso()}
               value={date}
               onChange={(e) => {
+                void releaseCurrentHold();
                 setDate(e.target.value);
                 if (staffId) void fetchSlots(e.target.value, staffId);
               }}
               className="max-w-xs"
             />
+
+            {holdError && (
+              <p role="alert" className="mt-3 text-sm text-red-600">
+                {holdError}
+              </p>
+            )}
 
             <div className="mt-6">
               <span className="eyebrow text-stone-600">Uygun Saatler</span>
@@ -329,13 +412,14 @@ export function BookingWizard({ services, staff }: { services: Service[]; staff:
                   {slots.map((slot) => (
                     <button
                       key={slot}
-                      onClick={() => setSelectedSlot(slot)}
+                      onClick={() => void pickSlot(slot)}
+                      disabled={holding}
                       className={cn(
-                        "rounded-full border px-4 py-2 text-sm transition-colors",
+                        "rounded-full border px-4 py-2 text-sm transition-colors disabled:opacity-50",
                         selectedSlot === slot ? "border-ink bg-ink text-ivory" : "border-hairline-strong hover:border-ink",
                       )}
                     >
-                      {formatTimeLabel(slot)}
+                      {selectedSlot === slot && holding ? <Loader2 className="inline h-3.5 w-3.5 animate-spin" /> : formatTimeLabel(slot)}
                     </button>
                   ))}
                 </div>
@@ -346,7 +430,6 @@ export function BookingWizard({ services, staff }: { services: Service[]; staff:
                     <button
                       onClick={() => {
                         setDate(suggestion.date);
-                        setSelectedSlot(suggestion.slot);
                         setSlots(null);
                         if (staffId) void fetchSlots(suggestion.date, staffId);
                       }}
@@ -360,10 +443,10 @@ export function BookingWizard({ services, staff }: { services: Service[]; staff:
             </div>
 
             <div className="mt-8 flex justify-between">
-              <Button variant="ghost" icon={false} onClick={() => setStep(2)}>
+              <Button variant="ghost" icon={false} onClick={() => { void releaseCurrentHold(); setStep(2); }}>
                 Geri
               </Button>
-              <Button disabled={!selectedSlot} onClick={() => setStep(4)}>
+              <Button disabled={!selectedSlot || !holdAppointmentId} onClick={() => setStep(4)}>
                 Devam Et
               </Button>
             </div>
@@ -387,6 +470,17 @@ export function BookingWizard({ services, staff }: { services: Service[]; staff:
                   <span>
                     {formatDateLabel(selectedSlot.slice(0, 10))}, {formatTimeLabel(selectedSlot)}
                   </span>
+                </div>
+              )}
+              {secondsLeft !== null && (
+                <div
+                  className={cn(
+                    "mt-3 flex items-center gap-2 rounded-[2px] border px-3 py-2 text-xs",
+                    secondsLeft <= 60 ? "border-red-300 bg-red-50 text-red-700" : "border-hairline bg-ivory text-stone-600",
+                  )}
+                >
+                  <Timer className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+                  Bu saat sizin için {holdMinutes}:{String(holdSecs).padStart(2, "0")} dakika ayrıldı.
                 </div>
               )}
             </div>
@@ -423,10 +517,14 @@ export function BookingWizard({ services, staff }: { services: Service[]; staff:
             )}
 
             <div className="mt-8 flex justify-between">
-              <Button variant="ghost" icon={false} onClick={() => setStep(3)}>
+              <Button
+                variant="ghost"
+                icon={false}
+                onClick={() => setStep(3)}
+              >
                 Geri
               </Button>
-              <Button onClick={submit} disabled={submitting}>
+              <Button onClick={submit} disabled={submitting || secondsLeft === 0}>
                 {submitting ? "Gönderiliyor…" : "Randevuyu Onayla"}
               </Button>
             </div>

@@ -54,8 +54,9 @@ export type Appointment = {
   start_at: string;
   end_at: string;
   status: AppointmentStatus;
-  customer_name: string;
-  customer_phone: string;
+  // Null until a hold (hold_expires_at set) is confirmed.
+  customer_name: string | null;
+  customer_phone: string | null;
   customer_email: string | null;
   note: string | null;
   total_price: number;
@@ -63,6 +64,9 @@ export type Appointment = {
   notify_customer: boolean;
   created_by: string | null;
   created_at: string;
+  /** Set while this row is an unconfirmed hold; null once confirmed. */
+  hold_expires_at: string | null;
+  reminder_sent_at: string | null;
 }
 
 export type AppointmentService = {
@@ -178,6 +182,34 @@ export type Database = {
       get_staff_report: {
         Args: { p_from: string; p_to: string };
         Returns: { staff_id: string; staff_name: string; appointment_count: number; revenue: number }[];
+      };
+      create_appointment_hold: {
+        Args: { p_staff_id: string; p_service_ids: string[]; p_start_at: string };
+        Returns: {
+          appointment_id: string;
+          hold_expires_at: string;
+          total_price: number;
+          total_duration_minutes: number;
+        }[];
+      };
+      confirm_appointment_hold: {
+        Args: {
+          p_appointment_id: string;
+          p_customer_name: string;
+          p_customer_phone: string;
+          p_customer_email: string | null;
+          p_note: string | null;
+          p_notify_customer?: boolean;
+        };
+        Returns: string;
+      };
+      release_appointment_hold: {
+        Args: { p_appointment_id: string };
+        Returns: undefined;
+      };
+      release_expired_holds: {
+        Args: Record<string, never>;
+        Returns: number;
       };
     };
     Enums: {
