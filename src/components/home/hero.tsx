@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { motion, useScroll, useTransform } from "framer-motion";
 import { ChevronDown } from "lucide-react";
 import { Container } from "@/components/ui/container";
@@ -19,26 +19,64 @@ const line = {
 
 export function Hero() {
   const ref = useRef<HTMLElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
 
   const opacity = useTransform(scrollYProgress, [0, 0.9], [1, 0]);
   const scale = useTransform(scrollYProgress, [0, 1], [1, 0.94]);
   const y = useTransform(scrollYProgress, [0, 1], [0, 80]);
 
+  // The <video> tag ignores prefers-reduced-motion on its own, so we drive
+  // play/pause from the media query directly — reduced-motion visitors get
+  // the static poster frame instead of the looping clip.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const applyMotionPreference = () => {
+      if (motionQuery.matches) {
+        video.pause();
+      } else {
+        video.play().catch(() => {
+          // Autoplay can be blocked before the first user gesture on some
+          // browsers; the poster frame stays visible until it succeeds.
+        });
+      }
+    };
+
+    applyMotionPreference();
+    motionQuery.addEventListener("change", applyMotionPreference);
+    return () => motionQuery.removeEventListener("change", applyMotionPreference);
+  }, []);
+
   return (
     <section ref={ref} className="relative h-[100dvh] min-h-[640px] w-full overflow-hidden bg-ink">
       <motion.div style={{ opacity, scale, y }} className="absolute inset-0">
-        <picture>
-          <source media="(min-width: 768px)" srcSet="/images/hero-desktop.webp" />
-          <img
-            src="/images/hero-mobile.webp"
-            alt="San Coiffure — Bahçeşehir'de butik saç bakımı stüdyosu, saç rüzgarda hareket ederken kadranlı ayna önünde çekilmiş editoryal siyah beyaz portre"
-            className="hero-image h-full w-full object-cover object-[65%_20%] md:object-[70%_center]"
-            fetchPriority="high"
-            loading="eager"
-            decoding="async"
-          />
-        </picture>
+        <video
+          ref={videoRef}
+          className="h-full w-full object-cover object-[65%_20%] md:object-[70%_center]"
+          poster="/images/hero-poster.jpg"
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="auto"
+          aria-hidden="true"
+        >
+          <source src="/videos/hero.mp4" type="video/mp4" />
+          <picture>
+            <source media="(min-width: 768px)" srcSet="/images/hero-desktop.webp" />
+            <img
+              src="/images/hero-mobile.webp"
+              alt="San Coiffure — Bahçeşehir'de butik saç bakımı stüdyosu, saç rüzgarda hareket ederken kadranlı ayna önünde çekilmiş editoryal siyah beyaz portre"
+              className="hero-image h-full w-full object-cover object-[65%_20%] md:object-[70%_center]"
+              fetchPriority="high"
+              loading="eager"
+              decoding="async"
+            />
+          </picture>
+        </video>
         <div className="absolute inset-0 bg-gradient-to-t from-ink/85 via-ink/10 to-ink/40 md:from-ink/70 md:via-transparent md:to-ink/30" />
         <div className="absolute inset-0 bg-gradient-to-r from-ink/50 via-transparent to-transparent md:from-ink/40" />
       </motion.div>
