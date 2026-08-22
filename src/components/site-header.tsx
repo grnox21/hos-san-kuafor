@@ -14,7 +14,7 @@ import { EASE_EDITORIAL } from "@/lib/motion";
 const NAV_LINKS = [
   { href: "/#hizmetler", label: "Hizmetler" },
   { href: "/#hikaye", label: "Hakkımızda" },
-  { href: "/#galeri", label: "Galeri" },
+  { href: "/galeri", label: "Galeri" },
   { href: "/#ekip", label: "Ekibimiz" },
   { href: "/#konum", label: "Konum" },
 ];

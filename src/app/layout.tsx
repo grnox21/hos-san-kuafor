@@ -45,14 +45,12 @@ export const metadata: Metadata = {
     siteName: siteConfig.brand.name,
     title: `${siteConfig.brand.name} — ${siteConfig.brand.tagline}`,
     description:
-      "Bahçeşehir'de dokuz yılı aşkın deneyimle saç kesimi, renklendirme, keratin ve özel gün bakımı.",
-    images: [{ url: "/og-cover.jpg", width: 1200, height: 630, alt: siteConfig.brand.name }],
+      "Bahçeşehir'de saç kesimi, renklendirme, keratin ve özel gün bakımında butik stüdyo deneyimi.",
   },
   twitter: {
     card: "summary_large_image",
     title: `${siteConfig.brand.name} — ${siteConfig.brand.tagline}`,
     description: "Bahçeşehir'in butik kuaförü.",
-    images: ["/og-cover.jpg"],
   },
   icons: {
     icon: "/favicon.ico",

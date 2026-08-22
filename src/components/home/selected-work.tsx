@@ -22,7 +22,7 @@ const WORK: { label: string; image?: string }[] = [
 
 export function SelectedWork() {
   return (
-    <section id="galeri" className="bg-ivory py-24 sm:py-28 lg:py-36">
+    <section id="secilmis-calismalar" className="bg-ivory py-24 sm:py-28 lg:py-36">
       <Container size="full">
         <Container>
           <motion.div initial="hidden" whileInView="show" viewport={viewportOnce} variants={fadeUp}>

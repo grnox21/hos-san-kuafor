@@ -8,7 +8,7 @@ import { siteConfig } from "@/lib/site-config";
 const SITEMAP = [
   { href: "/#hizmetler", label: "Hizmetler" },
   { href: "/#hikaye", label: "Hakkımızda" },
-  { href: "/#galeri", label: "Galeri" },
+  { href: "/galeri", label: "Galeri" },
   { href: "/#ekip", label: "Ekibimiz" },
   { href: "/#konum", label: "Konum" },
   { href: "/randevu", label: "Randevu Al" },
