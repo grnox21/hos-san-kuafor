@@ -1,0 +1,71 @@
+import { Container } from "@/components/ui/container";
+import { Eyebrow } from "@/components/ui/section";
+import { getActiveStaff } from "@/lib/supabase/queries";
+
+function initials(name: string) {
+  return name
+    .split(" ")
+    .map((part) => part[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+}
+
+export async function Team() {
+  const staff = await getActiveStaff();
+
+  return (
+    <section id="ekip" className="bg-ivory py-24 sm:py-28 lg:py-36">
+      <Container>
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <div>
+            <Eyebrow>Ekibimiz</Eyebrow>
+            <h2 className="mt-4 max-w-lg font-display text-[clamp(2rem,4.5vw,3.25rem)] leading-[1.05] text-ink">
+              Uzman ellerde, güvenle.
+            </h2>
+          </div>
+        </div>
+
+        {staff.length === 0 ? (
+          <div className="mt-16 border-t border-hairline py-16 text-center">
+            <p className="font-display text-2xl italic text-stone-600">
+              Uzman kadromuz yakında burada.
+            </p>
+            <p className="mx-auto mt-3 max-w-sm text-sm text-stone-600">
+              Profil ve uzmanlık bilgileri, stüdyo yönetim panelinden eklendikçe bu alanda
+              yayınlanır.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-16 grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-4">
+            {staff.map((member) => (
+              <div key={member.id} className="group">
+                <div className="relative aspect-[3/4] overflow-hidden rounded-[2px] bg-charcoal">
+                  {member.photo_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={member.photo_url}
+                      alt={member.name}
+                      className="h-full w-full object-cover transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-105"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center">
+                      <span className="font-display text-4xl text-ivory/70">
+                        {initials(member.name)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+                <h3 className="mt-4 font-display text-xl text-ink">{member.name}</h3>
+                {member.specialty && (
+                  <p className="eyebrow mt-1 text-stone-600">{member.specialty}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </Container>
+    </section>
+  );
+}
