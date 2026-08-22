@@ -46,7 +46,7 @@ export async function saveWhatsAppSettings(input: WhatsAppSettingsInput): Promis
  * account IDs) live only in server environment variables — never in this
  * form or the database — per spec §k.
  */
-export async function sendTestWhatsAppMessage(phone: string): Promise<ActionResult> {
+export async function sendTestWhatsAppMessage(recipientPhone: string): Promise<ActionResult> {
   await requireAdmin(["owner", "admin"]);
   const provider = process.env.WHATSAPP_PROVIDER ?? "click_to_chat";
   const token = process.env.WHATSAPP_API_TOKEN;
@@ -57,8 +57,10 @@ export async function sendTestWhatsAppMessage(phone: string): Promise<ActionResu
     );
   }
 
-  // A real Meta Cloud API / Twilio call would go here, reading credentials
-  // exclusively from process.env — intentionally not implemented against a
-  // specific provider without live credentials to test against.
+  // A real Meta Cloud API / Twilio call would send to `recipientPhone` here,
+  // reading credentials exclusively from process.env — intentionally not
+  // implemented against a specific provider without live credentials to
+  // test against.
+  void recipientPhone;
   return fail("Sağlayıcı entegrasyonu bu ortamda yapılandırılmadı.");
 }

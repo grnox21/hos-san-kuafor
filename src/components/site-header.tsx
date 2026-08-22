@@ -20,23 +20,23 @@ const NAV_LINKS = [
 ];
 
 export function SiteHeader() {
-  const [solid, setSolid] = useState(false);
+  const [scrolledPastHero, setScrolledPastHero] = useState(false);
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const ticking = useRef(false);
 
   const isHome = pathname === "/";
+  // Non-home pages have no transparent hero behind the header, so they're
+  // always solid; the home page only turns solid once scrolled past it.
+  const solid = !isHome || scrolledPastHero;
 
   useEffect(() => {
-    if (!isHome) {
-      setSolid(true);
-      return;
-    }
+    if (!isHome) return;
     const onScroll = () => {
       if (ticking.current) return;
       ticking.current = true;
       requestAnimationFrame(() => {
-        setSolid(window.scrollY > window.innerHeight * 0.72);
+        setScrolledPastHero(window.scrollY > window.innerHeight * 0.72);
         ticking.current = false;
       });
     };

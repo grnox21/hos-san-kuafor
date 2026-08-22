@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { AdminRole, Appointment, AppointmentStatus, Service, StaffMember } from "@/lib/supabase/types";
@@ -62,30 +62,40 @@ export function AppointmentsTable({
   const [modalOpen, setModalOpen] = useState(false);
   const [reschedulingId, setReschedulingId] = useState<string | null>(null);
   const [rescheduleValue, setRescheduleValue] = useState("");
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    const supabase = createClient();
-    let query = supabase.from("appointments").select("*").order("start_at", { ascending: false }).limit(150);
-
-    if (status !== "all") query = query.eq("status", status);
-    if (staffFilter !== "all") query = query.eq("staff_id", staffFilter);
-    const q = debouncedSearch.trim().replace(/[,%]/g, "");
-    if (q) query = query.or(`customer_name.ilike.%${q}%,customer_phone.ilike.%${q}%`);
-
-    const { data } = await query;
-    setRows(data ?? []);
-    setLoading(false);
-  }, [status, staffFilter, debouncedSearch]);
+  // Bumped after a mutation to re-trigger the fetch effect below without
+  // calling setState from inside a function invoked by the effect itself.
+  const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let ignore = false;
+    void (async () => {
+      setLoading(true);
+      const supabase = createClient();
+      let query = supabase.from("appointments").select("*").order("start_at", { ascending: false }).limit(150);
+
+      if (status !== "all") query = query.eq("status", status);
+      if (staffFilter !== "all") query = query.eq("staff_id", staffFilter);
+      const q = debouncedSearch.trim().replace(/[,%]/g, "");
+      if (q) query = query.or(`customer_name.ilike.%${q}%,customer_phone.ilike.%${q}%`);
+
+      const { data } = await query;
+      if (ignore) return;
+      setRows(data ?? []);
+      setLoading(false);
+    })();
+    return () => {
+      ignore = true;
+    };
+  }, [status, staffFilter, debouncedSearch, reloadToken]);
+
+  function load() {
+    setReloadToken((t) => t + 1);
+  }
 
   async function act(fn: () => Promise<ActionResult<unknown>>) {
     const result = await fn();
     setNotice(result);
-    if (result.ok) void load();
+    if (result.ok) load();
   }
 
   return (

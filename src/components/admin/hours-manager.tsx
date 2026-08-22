@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { BreakTime, StaffMember, WorkingHour } from "@/lib/supabase/types";
 import type { ActionResult } from "@/lib/admin/action-result";
@@ -9,36 +9,35 @@ import { Notice } from "@/components/admin/notice";
 
 const WEEKDAYS = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
 
-export function HoursManager({
-  staff,
+function buildInitialRows(hours: WorkingHour[], staffId: string): WorkingHourInput[] {
+  return Array.from({ length: 7 }, (_, weekday) => {
+    const existing = hours.find((h) => h.staff_id === staffId && h.weekday === weekday);
+    return {
+      weekday,
+      isClosed: existing?.is_closed ?? true,
+      startTime: existing?.start_time ?? "09:00",
+      endTime: existing?.end_time ?? "18:00",
+    };
+  });
+}
+
+/** Keyed by staffId from the parent, so switching staff remounts this and
+ * re-derives `rows` fresh — no effect needed to keep it in sync. */
+function StaffWeekEditor({
+  staffId,
   hours,
   breaks,
   canEdit,
+  onNotice,
 }: {
-  staff: StaffMember[];
+  staffId: string;
   hours: WorkingHour[];
   breaks: BreakTime[];
   canEdit: boolean;
+  onNotice: (result: ActionResult<unknown>) => void;
 }) {
-  const [staffId, setStaffId] = useState(staff[0]?.id ?? "");
-  const [notice, setNotice] = useState<ActionResult<unknown> | null>(null);
+  const [rows, setRows] = useState<WorkingHourInput[]>(() => buildInitialRows(hours, staffId));
   const [saving, setSaving] = useState(false);
-
-  const initialRows = useMemo<WorkingHourInput[]>(() => {
-    return Array.from({ length: 7 }, (_, weekday) => {
-      const existing = hours.find((h) => h.staff_id === staffId && h.weekday === weekday);
-      return {
-        weekday,
-        isClosed: existing?.is_closed ?? true,
-        startTime: existing?.start_time ?? "09:00",
-        endTime: existing?.end_time ?? "18:00",
-      };
-    });
-  }, [hours, staffId]);
-
-  const [rows, setRows] = useState(initialRows);
-  useMemo(() => setRows(initialRows), [initialRows]);
-
   const staffBreaks = breaks.filter((b) => b.staff_id === staffId);
   const [newBreak, setNewBreak] = useState({ weekday: 1, start: "13:00", end: "13:30" });
 
@@ -46,27 +45,12 @@ export function HoursManager({
     setSaving(true);
     const result = await saveWorkingHours(staffId, rows);
     setSaving(false);
-    setNotice(result);
+    onNotice(result);
     if (result.ok) window.location.reload();
   }
 
   return (
     <div>
-      <Notice result={notice} onDismiss={() => setNotice(null)} />
-      {staff.length > 1 && (
-        <select
-          value={staffId}
-          onChange={(e) => setStaffId(e.target.value)}
-          className="mb-6 h-10 rounded-md border border-neutral-300 px-3 text-sm"
-        >
-          {staff.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-      )}
-
       <div className="overflow-hidden rounded-md border border-neutral-200 bg-white">
         <table className="w-full text-sm">
           <tbody>
@@ -144,7 +128,7 @@ export function HoursManager({
               <button
                 onClick={async () => {
                   const result = await deleteBreakTime(b.id);
-                  setNotice(result);
+                  onNotice(result);
                   if (result.ok) window.location.reload();
                 }}
                 className="text-red-600"
@@ -184,7 +168,7 @@ export function HoursManager({
           <button
             onClick={async () => {
               const result = await addBreakTime(staffId, newBreak.weekday, newBreak.start, newBreak.end);
-              setNotice(result);
+              onNotice(result);
               if (result.ok) window.location.reload();
             }}
             className="flex h-9 items-center gap-1 rounded-md border border-neutral-300 px-3 text-xs text-neutral-700"
@@ -192,6 +176,44 @@ export function HoursManager({
             <Plus className="h-3.5 w-3.5" /> Mola Ekle
           </button>
         </div>
+      )}
+    </div>
+  );
+}
+
+export function HoursManager({
+  staff,
+  hours,
+  breaks,
+  canEdit,
+}: {
+  staff: StaffMember[];
+  hours: WorkingHour[];
+  breaks: BreakTime[];
+  canEdit: boolean;
+}) {
+  const [staffId, setStaffId] = useState(staff[0]?.id ?? "");
+  const [notice, setNotice] = useState<ActionResult<unknown> | null>(null);
+
+  return (
+    <div>
+      <Notice result={notice} onDismiss={() => setNotice(null)} />
+      {staff.length > 1 && (
+        <select
+          value={staffId}
+          onChange={(e) => setStaffId(e.target.value)}
+          className="mb-6 h-10 rounded-md border border-neutral-300 px-3 text-sm"
+        >
+          {staff.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      )}
+
+      {staffId && (
+        <StaffWeekEditor key={staffId} staffId={staffId} hours={hours} breaks={breaks} canEdit={canEdit} onNotice={setNotice} />
       )}
     </div>
   );

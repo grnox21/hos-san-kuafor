@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { motion } from "framer-motion";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/section";
@@ -24,12 +25,13 @@ export function SalonExperience() {
             transition={{ duration: 1.2, ease: [0.16, 1, 0.3, 1] }}
             className="relative aspect-[4/5] overflow-hidden rounded-[2px] lg:col-span-5"
           >
-            <img
+            <Image
               src="/images/hero-desktop.webp"
               alt="San Coiffure stüdyosunda brüt pirinç kemerli ayna ve mermer konsol"
-              className="h-full w-full object-cover object-[15%_35%]"
+              fill
+              sizes="(min-width: 1024px) 40vw, 100vw"
+              className="object-cover object-[15%_35%]"
               loading="lazy"
-              decoding="async"
             />
           </motion.div>
 

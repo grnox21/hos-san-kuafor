@@ -18,27 +18,22 @@ function monthRange(offset: number) {
 
 export function ReportView() {
   const [preset, setPreset] = useState<Preset>("this_month");
-  const [from, setFrom] = useState(monthRange(0).from);
-  const [to, setTo] = useState(monthRange(0).to);
+  // Only meaningful (and editable) when preset === "custom".
+  const [customRange, setCustomRange] = useState(monthRange(0));
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (preset === "this_month") {
-      const r = monthRange(0);
-      setFrom(r.from);
-      setTo(r.to);
-    } else if (preset === "last_month") {
-      const r = monthRange(-1);
-      setFrom(r.from);
-      setTo(r.to);
-    } else if (preset === "this_year") {
-      const now = new Date();
-      setFrom(`${now.getFullYear()}-01-01`);
-      setTo(`${now.getFullYear()}-12-31`);
-    }
-  }, [preset]);
+  // Derived purely from `preset` (and, for "custom", from customRange) —
+  // computed during render instead of synced via an effect.
+  const { from, to } =
+    preset === "this_month"
+      ? monthRange(0)
+      : preset === "last_month"
+        ? monthRange(-1)
+        : preset === "this_year"
+          ? { from: `${new Date().getFullYear()}-01-01`, to: `${new Date().getFullYear()}-12-31` }
+          : customRange;
 
   useEffect(() => {
     void (async () => {
@@ -76,8 +71,18 @@ export function ReportView() {
         ))}
         {preset === "custom" && (
           <>
-            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-8 rounded border border-neutral-300 px-2 text-xs" />
-            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-8 rounded border border-neutral-300 px-2 text-xs" />
+            <input
+              type="date"
+              value={customRange.from}
+              onChange={(e) => setCustomRange((r) => ({ ...r, from: e.target.value }))}
+              className="h-8 rounded border border-neutral-300 px-2 text-xs"
+            />
+            <input
+              type="date"
+              value={customRange.to}
+              onChange={(e) => setCustomRange((r) => ({ ...r, to: e.target.value }))}
+              className="h-8 rounded border border-neutral-300 px-2 text-xs"
+            />
           </>
         )}
       </div>

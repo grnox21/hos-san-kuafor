@@ -6,7 +6,6 @@ import { Check, Loader2, PartyPopper } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { Service, StaffMember } from "@/lib/supabase/types";
 import { cn } from "@/lib/utils";
-import { EASE_EDITORIAL } from "@/lib/motion";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea, FieldError } from "@/components/ui/input";
 import { siteConfig } from "@/lib/site-config";
