@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Bodoni_Moda, Manrope } from "next/font/google";
+import { MotionConfig } from "framer-motion";
 import { siteConfig } from "@/lib/site-config";
 import "./globals.css";
 
@@ -60,7 +61,12 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="tr" className={`${bodoni.variable} ${manrope.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col bg-ivory text-ink">{children}</body>
+      <body className="min-h-full flex flex-col bg-ivory text-ink">
+        {/* Framer Motion transforms don't respect the CSS prefers-reduced-motion
+            override in globals.css (they're JS-driven, not @keyframes) — this
+            makes every motion.* component honor the OS setting directly. */}
+        <MotionConfig reducedMotion="user">{children}</MotionConfig>
+      </body>
     </html>
   );
 }
