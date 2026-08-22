@@ -7,7 +7,7 @@
 export type AdminRole = "owner" | "admin" | "staff";
 export type AppointmentStatus = "pending" | "confirmed" | "completed" | "cancelled" | "no_show";
 
-export interface StaffMember {
+export type StaffMember = {
   id: string;
   name: string;
   slug: string;
@@ -20,7 +20,7 @@ export interface StaffMember {
   created_at: string;
 }
 
-export interface StaffPhoto {
+export type StaffPhoto = {
   id: string;
   staff_id: string;
   storage_path: string;
@@ -28,7 +28,7 @@ export interface StaffPhoto {
   created_at: string;
 }
 
-export interface Service {
+export type Service = {
   id: string;
   name: string;
   description: string | null;
@@ -39,7 +39,7 @@ export interface Service {
   created_at: string;
 }
 
-export interface Customer {
+export type Customer = {
   id: string;
   full_name: string;
   phone: string;
@@ -47,7 +47,7 @@ export interface Customer {
   created_at: string;
 }
 
-export interface Appointment {
+export type Appointment = {
   id: string;
   staff_id: string;
   customer_id: string | null;
@@ -65,7 +65,7 @@ export interface Appointment {
   created_at: string;
 }
 
-export interface AppointmentService {
+export type AppointmentService = {
   id: string;
   appointment_id: string;
   service_id: string | null;
@@ -74,7 +74,7 @@ export interface AppointmentService {
   duration_minutes: number;
 }
 
-export interface WorkingHour {
+export type WorkingHour = {
   id: string;
   staff_id: string;
   weekday: number;
@@ -83,7 +83,7 @@ export interface WorkingHour {
   end_time: string | null;
 }
 
-export interface BreakTime {
+export type BreakTime = {
   id: string;
   staff_id: string;
   weekday: number;
@@ -91,7 +91,7 @@ export interface BreakTime {
   end_time: string;
 }
 
-export interface BlockedTime {
+export type BlockedTime = {
   id: string;
   staff_id: string | null;
   start_at: string;
@@ -100,7 +100,7 @@ export interface BlockedTime {
   created_at: string;
 }
 
-export interface GalleryImage {
+export type GalleryImage = {
   id: string;
   storage_path: string;
   alt_text: string | null;
@@ -109,12 +109,12 @@ export interface GalleryImage {
   created_at: string;
 }
 
-export interface SiteSetting {
+export type SiteSetting = {
   key: string;
   value: string | null;
 }
 
-export interface NotificationProviderSettings {
+export type NotificationProviderSettings = {
   id: true;
   provider: string;
   notifications_enabled: boolean;
@@ -123,38 +123,33 @@ export interface NotificationProviderSettings {
   updated_at: string;
 }
 
-export interface AdminUser {
+export type AdminUser = {
   auth_user_id: string;
   role: AdminRole;
   staff_id: string | null;
   created_at: string;
 }
 
+type NoRelationships = { Relationships: [] };
+type Table<Row> = { Row: Row; Insert: Partial<Row>; Update: Partial<Row> } & NoRelationships;
+
 // Minimal Database shape — enough for the typed client without full codegen.
-export interface Database {
+export type Database = {
   public: {
     Tables: {
-      staff_members: { Row: StaffMember; Insert: Partial<StaffMember>; Update: Partial<StaffMember> };
-      staff_photos: { Row: StaffPhoto; Insert: Partial<StaffPhoto>; Update: Partial<StaffPhoto> };
-      services: { Row: Service; Insert: Partial<Service>; Update: Partial<Service> };
-      customers: { Row: Customer; Insert: Partial<Customer>; Update: Partial<Customer> };
-      appointments: { Row: Appointment; Insert: Partial<Appointment>; Update: Partial<Appointment> };
-      appointment_services: {
-        Row: AppointmentService;
-        Insert: Partial<AppointmentService>;
-        Update: Partial<AppointmentService>;
-      };
-      working_hours: { Row: WorkingHour; Insert: Partial<WorkingHour>; Update: Partial<WorkingHour> };
-      break_times: { Row: BreakTime; Insert: Partial<BreakTime>; Update: Partial<BreakTime> };
-      blocked_times: { Row: BlockedTime; Insert: Partial<BlockedTime>; Update: Partial<BlockedTime> };
-      gallery_images: { Row: GalleryImage; Insert: Partial<GalleryImage>; Update: Partial<GalleryImage> };
-      site_settings: { Row: SiteSetting; Insert: Partial<SiteSetting>; Update: Partial<SiteSetting> };
-      notification_provider_settings: {
-        Row: NotificationProviderSettings;
-        Insert: Partial<NotificationProviderSettings>;
-        Update: Partial<NotificationProviderSettings>;
-      };
-      admin_users: { Row: AdminUser; Insert: Partial<AdminUser>; Update: Partial<AdminUser> };
+      staff_members: Table<StaffMember>;
+      staff_photos: Table<StaffPhoto>;
+      services: Table<Service>;
+      customers: Table<Customer>;
+      appointments: Table<Appointment>;
+      appointment_services: Table<AppointmentService>;
+      working_hours: Table<WorkingHour>;
+      break_times: Table<BreakTime>;
+      blocked_times: Table<BlockedTime>;
+      gallery_images: Table<GalleryImage>;
+      site_settings: Table<SiteSetting>;
+      notification_provider_settings: Table<NotificationProviderSettings>;
+      admin_users: Table<AdminUser>;
     };
     Views: Record<string, never>;
     Functions: {
