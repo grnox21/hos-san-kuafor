@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 import type { GalleryImage, Service, SiteSetting, StaffMember } from "@/lib/supabase/types";
 
 /**
@@ -7,8 +8,7 @@ import type { GalleryImage, Service, SiteSetting, StaffMember } from "@/lib/supa
  * request fails, we return an empty result instead of throwing, so the
  * marketing site still renders and shows its designed empty states.
  */
-const isConfigured =
-  !!process.env.NEXT_PUBLIC_SUPABASE_URL && !!process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const isConfigured = isSupabaseConfigured();
 
 export async function getActiveStaff(): Promise<StaffMember[]> {
   if (!isConfigured) return [];

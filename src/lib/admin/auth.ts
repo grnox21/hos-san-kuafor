@@ -1,6 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 import type { AdminRole } from "@/lib/supabase/types";
 
 export type CurrentAdmin = {
@@ -13,6 +14,7 @@ export type CurrentAdmin = {
 
 /** Resolves the signed-in admin's role from `admin_users`, or null if not an admin. */
 export async function getCurrentAdmin(): Promise<CurrentAdmin | null> {
+  if (!isSupabaseConfigured()) return null;
   const supabase = await createClient();
   const {
     data: { user },
