@@ -73,13 +73,29 @@ This app needs a Node.js server (Server Components, Server Actions, the
 `/admin` auth middleware) — it is **not** a static site. Hostinger supports
 this via:
 
-- **Hostinger Cloud/Business hosting** with the Node.js application feature
-  in hPanel: point it at this repo, set the start command to
-  `npm run build && npm run start`, and add the environment variables from
-  `.env.local` in hPanel's Node.js environment-variables screen.
+- **Hostinger Cloud hosting** (Startup/Professional/Enterprise) with the
+  Node.js Application feature in hPanel. That feature runs `node
+  <startup file>` directly rather than `next start`, so this repo ships
+  `server.js` at the root for exactly that — set it as the startup file.
+  Steps:
+  1. **hPanel → Websites → your site → Advanced → Node.js → Create
+     Application.**
+  2. Node.js version: 20 or 22. Application mode: **Production**.
+  3. Application root: the folder this repo is deployed into (get the code
+     there via hPanel's Git integration, or `git clone` over SSH — Cloud
+     plans include SSH access).
+  4. Application startup file: `server.js`.
+  5. Add every variable from `.env.local` in that screen's **Environment
+     variables** section.
+  6. Hostinger auto-runs `npm install`; you still need `npm run build` once
+     after every deploy (before the app is (re)started) — run it over SSH,
+     or in the "Run NPM script" control if your hPanel version has one.
+  7. Save/Restart the application, then point the domain (or a subdomain)
+     at it from the same Node.js screen.
 - **A Hostinger VPS**: `npm ci && npm run build`, then run `npm run start`
-  behind a process manager (pm2/systemd) and a reverse proxy (nginx) for
-  TLS — the standard Next.js production deployment.
+  (or `node server.js`) behind a process manager (pm2/systemd) and a
+  reverse proxy (nginx) for TLS — the standard Next.js production
+  deployment, full SSH control.
 
 Point the domain's DNS at the hosting target and set `NEXT_PUBLIC_*` /
 `SUPABASE_*` env vars on the server exactly as in `.env.local`.
