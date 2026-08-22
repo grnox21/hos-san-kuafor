@@ -27,14 +27,24 @@ export async function Team() {
         </div>
 
         {staff.length === 0 ? (
-          <div className="mt-16 border-t border-hairline py-16 text-center">
-            <p className="font-display text-2xl italic text-stone-600">
-              Uzman kadromuz yakında burada.
-            </p>
-            <p className="mx-auto mt-3 max-w-sm text-sm text-stone-600">
-              Profil ve uzmanlık bilgileri, stüdyo yönetim panelinden eklendikçe bu alanda
-              yayınlanır.
-            </p>
+          <div className="relative mt-16 overflow-hidden rounded-[2px] border-t border-hairline">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/team-atmosphere.webp"
+              alt=""
+              aria-hidden="true"
+              className="absolute inset-0 h-full w-full object-cover opacity-[0.12]"
+              loading="lazy"
+            />
+            <div className="relative py-16 text-center">
+              <p className="font-display text-2xl italic text-stone-600">
+                Uzman kadromuz yakında burada.
+              </p>
+              <p className="mx-auto mt-3 max-w-sm text-sm text-stone-600">
+                Profil ve uzmanlık bilgileri, stüdyo yönetim panelinden eklendikçe bu alanda
+                yayınlanır.
+              </p>
+            </div>
           </div>
         ) : (
           <div className="mt-16 grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-4">

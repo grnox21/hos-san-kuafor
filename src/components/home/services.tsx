@@ -72,6 +72,15 @@ export function Services() {
           </div>
 
           <div className="relative hidden overflow-hidden rounded-[2px] border border-ivory/10 bg-charcoal lg:col-span-5 lg:block">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/services-craft.webp"
+              alt=""
+              aria-hidden="true"
+              className="absolute inset-0 h-full w-full object-cover opacity-40"
+              loading="lazy"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-charcoal via-charcoal/80 to-charcoal/50" />
             <AnimatePresence mode="wait">
               <motion.div
                 key={active}
@@ -79,7 +88,7 @@ export function Services() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -16 }}
                 transition={{ duration: 0.6, ease: EASE_EDITORIAL }}
-                className="flex h-full flex-col justify-between p-10"
+                className="relative z-10 flex h-full flex-col justify-between p-10"
               >
                 <span className="eyebrow text-ivory/40">
                   {String(active + 1).padStart(2, "0")} / {String(SERVICES.length).padStart(2, "0")}
