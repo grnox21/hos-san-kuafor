@@ -27,7 +27,8 @@ supabase/seed.sql        Starter services + site settings (safe to re-run)
 
 1. Create a project at [supabase.com](https://supabase.com).
 2. In the SQL Editor, run the files in `supabase/migrations/` **in order**
-   (`0001_init.sql`, then `0002_storage.sql`), then run `supabase/seed.sql`.
+   (`0001_init.sql`, `0002_storage.sql`, `0003_booking_holds.sql`), then run
+   `supabase/seed.sql`.
 3. In **Project Settings → API**, copy the Project URL, `anon` public key,
    and `service_role` secret key.
 4. Copy `.env.example` to `.env.local` and fill in the three Supabase
@@ -100,6 +101,25 @@ this via:
 Point the domain's DNS at the hosting target and set `NEXT_PUBLIC_*` /
 `SUPABASE_*` env vars on the server exactly as in `.env.local`.
 
+### Reminder / hold-cleanup cron
+
+`/randevu` reserves a slot the instant a visitor picks it (a "hold" —
+`hold_expires_at` a few minutes out) so nobody else can grab it while the
+visitor fills in their details; confirming re-validates and clears it.
+Two follow-up jobs need to run on a schedule and aren't covered by the app
+server itself:
+
+1. Release holds nobody confirmed in time, so their slots free up again.
+2. Send each upcoming appointment its one pre-visit reminder — never twice.
+
+Both are handled by `GET /api/cron/reminders`. Set `CRON_SECRET` in your env
+(any long random string), then point a scheduler at
+`https://your-domain/api/cron/reminders?secret=<CRON_SECRET>` every 5–10
+minutes — Hostinger's **Cron Jobs** panel (`curl` the URL) or a Supabase
+Scheduled Function both work. Without this configured, expired holds still
+stop blocking availability (RPCs ignore them once `hold_expires_at` has
+passed) but stale hold rows won't be cleaned up and reminders won't be sent.
+
 ## 4. What's real vs. placeholder right now
 
 - **Real business data** (name, address, phone, Google rating/review,
@@ -121,7 +141,14 @@ Point the domain's DNS at the hosting target and set `NEXT_PUBLIC_*` /
 - **WhatsApp notifications**: the settings screen and its toggles are fully
   wired to the database; the actual provider call (Meta Cloud API/Twilio)
   is stubbed pending real credentials — see
-  `src/lib/admin/actions/settings.ts`.
+  `src/lib/admin/actions/settings.ts` and
+  `src/lib/notifications/notify.ts` (the single call-out point both the
+  booking-confirm flow and the reminder cron use).
+- **Booking hold mechanism** (`supabase/migrations/0003_booking_holds.sql`,
+  `src/lib/booking/actions.ts`, `/api/cron/reminders`) is fully real: a
+  slot is reserved server-side the moment it's picked, re-validated
+  independently at confirm time, and released automatically if the visitor
+  never finishes — see "Reminder / hold-cleanup cron" above.
 
 ## 5. Roles
 
