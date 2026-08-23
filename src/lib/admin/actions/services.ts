@@ -1,9 +1,11 @@
-"use server";
-
-import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
-import { requireAdmin } from "@/lib/admin/auth";
+import { createClient } from "@/lib/supabase/client";
 import { ok, fail, type ActionResult } from "@/lib/admin/action-result";
+
+// Client-callable (static export — no Next.js server to run "use server"
+// actions on). Every write here is still enforced by RLS ("admin/owner
+// write services" / "owner delete services" in 0001_init.sql) regardless
+// of who calls it or from where — the UI's role checks are for UX, not
+// the actual security boundary.
 
 export type ServiceInput = {
   name: string;
@@ -15,8 +17,7 @@ export type ServiceInput = {
 };
 
 export async function createService(input: ServiceInput): Promise<ActionResult> {
-  await requireAdmin(["owner", "admin"]);
-  const supabase = await createClient();
+  const supabase = createClient();
   const { error } = await supabase.from("services").insert({
     name: input.name,
     description: input.description || null,
@@ -26,13 +27,11 @@ export async function createService(input: ServiceInput): Promise<ActionResult> 
     sort_order: input.sortOrder,
   });
   if (error) return fail("Hizmet eklenemedi.");
-  revalidatePath("/admin/services");
   return ok(undefined, "Hizmet eklendi.");
 }
 
 export async function updateService(id: string, input: ServiceInput): Promise<ActionResult> {
-  await requireAdmin(["owner", "admin"]);
-  const supabase = await createClient();
+  const supabase = createClient();
   const { error } = await supabase
     .from("services")
     .update({
@@ -45,16 +44,13 @@ export async function updateService(id: string, input: ServiceInput): Promise<Ac
     })
     .eq("id", id);
   if (error) return fail("Hizmet güncellenemedi.");
-  revalidatePath("/admin/services");
   return ok(undefined, "Hizmet güncellendi.");
 }
 
-/** Owner only — permanent delete. */
+/** Owner only (RLS-enforced). */
 export async function deleteService(id: string): Promise<ActionResult> {
-  await requireAdmin(["owner"]);
-  const supabase = await createClient();
+  const supabase = createClient();
   const { error } = await supabase.from("services").delete().eq("id", id);
   if (error) return fail("Hizmet silinemedi.");
-  revalidatePath("/admin/services");
   return ok(undefined, "Hizmet silindi.");
 }

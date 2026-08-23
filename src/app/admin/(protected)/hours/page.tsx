@@ -1,36 +1,44 @@
-import type { Metadata } from "next";
-import { requireAdmin } from "@/lib/admin/auth";
-import { createClient } from "@/lib/supabase/server";
+"use client";
+
+import { useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { useCurrentAdmin } from "@/lib/admin/use-admin";
 import { HoursManager } from "@/components/admin/hours-manager";
+import type { BreakTime, StaffMember, WorkingHour } from "@/lib/supabase/types";
 
-export const metadata: Metadata = { title: "Çalışma Saatleri" };
+export default function HoursPage() {
+  const admin = useCurrentAdmin();
+  const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [hours, setHours] = useState<WorkingHour[]>([]);
+  const [breaks, setBreaks] = useState<BreakTime[]>([]);
+  const [loading, setLoading] = useState(true);
 
-export default async function HoursPage() {
-  const admin = await requireAdmin();
-  const supabase = await createClient();
+  useEffect(() => {
+    const supabase = createClient();
+    const staffQuery =
+      admin.role === "staff" && admin.staffId
+        ? supabase.from("staff_members").select("*").eq("id", admin.staffId)
+        : supabase.from("staff_members").select("*").order("sort_order");
 
-  const staffQuery =
-    admin.role === "staff" && admin.staffId
-      ? supabase.from("staff_members").select("*").eq("id", admin.staffId)
-      : supabase.from("staff_members").select("*").order("sort_order");
-
-  const [{ data: staff }, { data: hours }, { data: breaks }] = await Promise.all([
-    staffQuery,
-    supabase.from("working_hours").select("*"),
-    supabase.from("break_times").select("*"),
-  ]);
+    Promise.all([staffQuery, supabase.from("working_hours").select("*"), supabase.from("break_times").select("*")]).then(
+      ([{ data: s }, { data: h }, { data: b }]) => {
+        setStaff(s ?? []);
+        setHours(h ?? []);
+        setBreaks(b ?? []);
+        setLoading(false);
+      },
+    );
+  }, [admin.role, admin.staffId]);
 
   return (
     <div>
       <h1 className="font-display text-2xl text-neutral-900">Çalışma Saatleri</h1>
       <p className="mt-1 text-sm text-neutral-500">Her ekip üyesi için haftalık program ve molalar.</p>
       <div className="mt-8">
-        <HoursManager
-          staff={staff ?? []}
-          hours={hours ?? []}
-          breaks={breaks ?? []}
-          canEdit={admin.role === "owner" || admin.role === "admin"}
-        />
+        {/* HoursManager derives its selected-staff tab from staff[0] on mount — must not render before the fetch resolves. */}
+        {!loading && (
+          <HoursManager staff={staff} hours={hours} breaks={breaks} canEdit={admin.role === "owner" || admin.role === "admin"} />
+        )}
       </div>
     </div>
   );

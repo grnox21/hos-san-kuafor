@@ -1,6 +1,10 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/section";
-import { getActiveStaff } from "@/lib/supabase/queries";
+import { getActiveStaff } from "@/lib/supabase/queries-client";
+import type { StaffMember } from "@/lib/supabase/types";
 
 function initials(name: string) {
   return name
@@ -11,8 +15,16 @@ function initials(name: string) {
     .toUpperCase();
 }
 
-export async function Team() {
-  const staff = await getActiveStaff();
+export function Team() {
+  // Fetched client-side (not baked in at build time): this is a static
+  // export, so there's no per-request server to re-run this query — a
+  // build-time fetch would freeze the roster until the next rebuild. This
+  // way the admin panel's staff edits show up on next page load.
+  const [staff, setStaff] = useState<StaffMember[]>([]);
+
+  useEffect(() => {
+    getActiveStaff().then(setStaff);
+  }, []);
 
   return (
     <section id="ekip" className="bg-ivory py-24 sm:py-28 lg:py-36">

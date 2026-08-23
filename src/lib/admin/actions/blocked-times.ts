@@ -1,9 +1,7 @@
-"use server";
-
-import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
-import { requireAdmin } from "@/lib/admin/auth";
+import { createClient } from "@/lib/supabase/client";
 import { ok, fail, type ActionResult } from "@/lib/admin/action-result";
+
+// Client-callable (static export) — see services.ts for the RLS note.
 
 export async function createBlockedTime(input: {
   staffId: string | null;
@@ -11,8 +9,7 @@ export async function createBlockedTime(input: {
   endAt: string;
   reason: string;
 }): Promise<ActionResult> {
-  await requireAdmin(["owner", "admin"]);
-  const supabase = await createClient();
+  const supabase = createClient();
   const { error } = await supabase.from("blocked_times").insert({
     staff_id: input.staffId,
     start_at: input.startAt,
@@ -20,15 +17,12 @@ export async function createBlockedTime(input: {
     reason: input.reason || null,
   });
   if (error) return fail("Kapalı zaman eklenemedi.");
-  revalidatePath("/admin/blocked");
   return ok(undefined, "Kapalı zaman eklendi.");
 }
 
 export async function deleteBlockedTime(id: string): Promise<ActionResult> {
-  await requireAdmin(["owner", "admin"]);
-  const supabase = await createClient();
+  const supabase = createClient();
   const { error } = await supabase.from("blocked_times").delete().eq("id", id);
   if (error) return fail("Kapalı zaman silinemedi.");
-  revalidatePath("/admin/blocked");
   return ok(undefined, "Kapalı zaman silindi.");
 }

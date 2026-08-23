@@ -1,6 +1,9 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
-import { requireAdmin } from "@/lib/admin/auth";
+import { createClient } from "@/lib/supabase/client";
+import { useCurrentAdmin } from "@/lib/admin/use-admin";
 
 const STATUS_LABEL: Record<string, string> = {
   pending: "Bekliyor",
@@ -12,48 +15,66 @@ const STATUS_LABEL: Record<string, string> = {
 
 const priceFormatter = new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 });
 
-export default async function AdminDashboardPage() {
-  const admin = await requireAdmin();
-  const supabase = await createClient();
+type RecentRow = {
+  id: string;
+  start_at: string;
+  status: string;
+  customer_name: string | null;
+  total_price: number;
+  staff_id: string;
+};
 
-  const now = new Date();
-  const todayStart = new Date(now);
-  todayStart.setHours(0, 0, 0, 0);
-  const todayEnd = new Date(todayStart);
-  todayEnd.setDate(todayEnd.getDate() + 1);
-  const weekEnd = new Date(todayStart);
-  weekEnd.setDate(weekEnd.getDate() + 7);
+export default function AdminDashboardPage() {
+  const admin = useCurrentAdmin();
+  const [todayCount, setTodayCount] = useState<number | null>(null);
+  const [weekCount, setWeekCount] = useState<number | null>(null);
+  const [recent, setRecent] = useState<RecentRow[]>([]);
 
-  // Exclude in-progress holds (customer still filling in the wizard) from
-  // every dashboard number and list — only completed bookings count here.
-  let appointmentsQuery = supabase
-    .from("appointments")
-    .select("id, start_at, status, customer_name, total_price, staff_id")
-    .is("hold_expires_at", null)
-    .order("start_at", { ascending: false })
-    .limit(8);
+  useEffect(() => {
+    const supabase = createClient();
+    const now = new Date();
+    const todayStart = new Date(now);
+    todayStart.setHours(0, 0, 0, 0);
+    const todayEnd = new Date(todayStart);
+    todayEnd.setDate(todayEnd.getDate() + 1);
+    const weekEnd = new Date(todayStart);
+    weekEnd.setDate(weekEnd.getDate() + 7);
 
-  if (admin.role === "staff" && admin.staffId) {
-    appointmentsQuery = appointmentsQuery.eq("staff_id", admin.staffId);
-  }
-
-  const [{ count: todayCount }, { count: weekCount }, { data: recent }] = await Promise.all([
-    (admin.role === "staff" && admin.staffId
-      ? supabase.from("appointments").select("id", { count: "exact", head: true }).eq("staff_id", admin.staffId)
-      : supabase.from("appointments").select("id", { count: "exact", head: true })
-    )
+    // Exclude in-progress holds (customer still filling in the wizard) from
+    // every dashboard number and list — only completed bookings count here.
+    let appointmentsQuery = supabase
+      .from("appointments")
+      .select("id, start_at, status, customer_name, total_price, staff_id")
       .is("hold_expires_at", null)
-      .gte("start_at", todayStart.toISOString())
-      .lt("start_at", todayEnd.toISOString()),
-    (admin.role === "staff" && admin.staffId
-      ? supabase.from("appointments").select("id", { count: "exact", head: true }).eq("staff_id", admin.staffId)
-      : supabase.from("appointments").select("id", { count: "exact", head: true })
-    )
-      .is("hold_expires_at", null)
-      .gte("start_at", todayStart.toISOString())
-      .lt("start_at", weekEnd.toISOString()),
-    appointmentsQuery,
-  ]);
+      .order("start_at", { ascending: false })
+      .limit(8);
+
+    if (admin.role === "staff" && admin.staffId) {
+      appointmentsQuery = appointmentsQuery.eq("staff_id", admin.staffId);
+    }
+
+    Promise.all([
+      (admin.role === "staff" && admin.staffId
+        ? supabase.from("appointments").select("id", { count: "exact", head: true }).eq("staff_id", admin.staffId)
+        : supabase.from("appointments").select("id", { count: "exact", head: true })
+      )
+        .is("hold_expires_at", null)
+        .gte("start_at", todayStart.toISOString())
+        .lt("start_at", todayEnd.toISOString()),
+      (admin.role === "staff" && admin.staffId
+        ? supabase.from("appointments").select("id", { count: "exact", head: true }).eq("staff_id", admin.staffId)
+        : supabase.from("appointments").select("id", { count: "exact", head: true })
+      )
+        .is("hold_expires_at", null)
+        .gte("start_at", todayStart.toISOString())
+        .lt("start_at", weekEnd.toISOString()),
+      appointmentsQuery,
+    ]).then(([{ count: t }, { count: w }, { data: r }]) => {
+      setTodayCount(t ?? 0);
+      setWeekCount(w ?? 0);
+      setRecent(r ?? []);
+    });
+  }, [admin.role, admin.staffId]);
 
   return (
     <div className="max-w-5xl">
@@ -88,7 +109,7 @@ export default async function AdminDashboardPage() {
           </Link>
         </div>
         <div className="mt-3 overflow-hidden rounded-md border border-neutral-200 bg-white">
-          {!recent || recent.length === 0 ? (
+          {recent.length === 0 ? (
             <p className="p-6 text-sm text-neutral-500">Henüz randevu yok.</p>
           ) : (
             <table className="w-full text-sm">

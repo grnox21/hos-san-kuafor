@@ -1,9 +1,10 @@
-"use server";
-
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin-client";
-import { sendAppointmentNotification } from "@/lib/notifications/notify";
+import { createClient } from "@/lib/supabase/client";
 import { ok, fail, type ActionResult } from "@/lib/admin/action-result";
+
+// Client-callable (static export — no server to run "use server" actions
+// on). Both RPCs are SECURITY DEFINER (0003_booking_holds.sql) specifically
+// so they're safe to call straight from the browser with the anon key —
+// that hasn't changed, only where the call originates from.
 
 export type HoldResult = {
   appointmentId: string;
@@ -18,7 +19,7 @@ export async function createHold(
   serviceIds: string[],
   startAt: string,
 ): Promise<ActionResult<HoldResult>> {
-  const supabase = await createClient();
+  const supabase = createClient();
   const { data, error } = await supabase.rpc("create_appointment_hold", {
     p_staff_id: staffId,
     p_service_ids: serviceIds,
@@ -42,11 +43,20 @@ export async function createHold(
 
 /** Releases a hold early — the visitor picked a different slot or left the flow. */
 export async function releaseHold(appointmentId: string): Promise<void> {
-  const supabase = await createClient();
+  const supabase = createClient();
   await supabase.rpc("release_appointment_hold", { p_appointment_id: appointmentId });
 }
 
-/** Fills in contact info, re-validates availability, and finalizes the booking. */
+/**
+ * Fills in contact info, re-validates availability, and finalizes the
+ * booking. The original server version also fired a same-request WhatsApp
+ * notification via the service-role client afterwards — a static export
+ * has no server to hold that key on, so that step is dropped here. The
+ * booking itself still completes normally; the salon just won't get an
+ * automatic ping. If that matters, wire notifications up as a Supabase
+ * Database Webhook on `appointments` (status → confirmed) calling an Edge
+ * Function instead — that runs entirely outside this frontend.
+ */
 export async function confirmHold(input: {
   appointmentId: string;
   customerName: string;
@@ -55,7 +65,7 @@ export async function confirmHold(input: {
   note: string | null;
   notifyCustomer: boolean;
 }): Promise<ActionResult> {
-  const supabase = await createClient();
+  const supabase = createClient();
   const { error } = await supabase.rpc("confirm_appointment_hold", {
     p_appointment_id: input.appointmentId,
     p_customer_name: input.customerName,
@@ -73,17 +83,6 @@ export async function confirmHold(input: {
       return fail("Bu saat az önce doldu. Lütfen başka bir saat seçin.");
     }
     return fail("Randevu onaylanamadı. Lütfen tekrar deneyin veya bizi arayın.");
-  }
-
-  // Single clear call-out point for the booking-confirmation notification
-  // (bookingsystemspec.md §6). Uses the admin client only because reading
-  // notification settings is admin/owner-gated by RLS — this call itself
-  // exposes nothing back to the visitor beyond the booking result above.
-  try {
-    const admin = createAdminClient();
-    await sendAppointmentNotification(admin, input.appointmentId, "confirmation");
-  } catch {
-    // Never fail the booking itself over a notification-side issue.
   }
 
   return ok(undefined, "Randevunuz onaylandı.");

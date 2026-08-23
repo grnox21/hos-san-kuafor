@@ -12,9 +12,6 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Plain CommonJS Node entrypoint for hosts that run "node server.js"
-    // directly (e.g. Hostinger) — not part of the Next.js/TS app itself.
-    "server.js",
   ]),
 ]);
 

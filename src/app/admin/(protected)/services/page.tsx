@@ -1,21 +1,34 @@
-import type { Metadata } from "next";
-import { requireAdmin } from "@/lib/admin/auth";
-import { createClient } from "@/lib/supabase/server";
+"use client";
+
+import { useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { useRequireRole } from "@/lib/admin/use-admin";
 import { ServicesManager } from "@/components/admin/services-manager";
+import type { Service } from "@/lib/supabase/types";
 
-export const metadata: Metadata = { title: "Hizmetler" };
+export default function ServicesPage() {
+  const admin = useRequireRole(["owner", "admin"]);
+  const [services, setServices] = useState<Service[]>([]);
+  const [loading, setLoading] = useState(true);
 
-export default async function ServicesPage() {
-  const admin = await requireAdmin(["owner", "admin"]);
-  const supabase = await createClient();
-  const { data } = await supabase.from("services").select("*").order("sort_order");
+  useEffect(() => {
+    createClient()
+      .from("services")
+      .select("*")
+      .order("sort_order")
+      .then(({ data }) => {
+        setServices(data ?? []);
+        setLoading(false);
+      });
+  }, []);
 
   return (
     <div>
       <h1 className="font-display text-2xl text-neutral-900">Hizmetler</h1>
       <p className="mt-1 text-sm text-neutral-500">Fiyat, süre ve görünürlüğü buradan yönetin.</p>
       <div className="mt-8">
-        <ServicesManager services={data ?? []} canDelete={admin.role === "owner"} />
+        {/* ServicesManager seeds its local item list from `services` on mount — must not render before the fetch resolves. */}
+        {!loading && <ServicesManager services={services} canDelete={admin.role === "owner"} />}
       </div>
     </div>
   );

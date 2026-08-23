@@ -1,16 +1,20 @@
-import type { Metadata } from "next";
+"use client";
+
+import { useEffect, useState } from "react";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/section";
-import { getGalleryImagesForPage } from "@/lib/supabase/queries";
+import { getGalleryImagesForPage } from "@/lib/supabase/queries-client";
 import { getPublicStorageUrl } from "@/lib/supabase/storage";
+import type { GalleryImage } from "@/lib/supabase/types";
 
-export const metadata: Metadata = {
-  title: "Galeri",
-  description: "San Coiffure Bahçeşehir'den saç ve stüdyo görselleri.",
-};
+export default function GalleryPage() {
+  // Client-fetched for the same reason as Team (see team.tsx): a static
+  // export has no server to re-run a build-time query on each visit.
+  const [images, setImages] = useState<GalleryImage[]>([]);
 
-export default async function GalleryPage() {
-  const images = await getGalleryImagesForPage("gallery");
+  useEffect(() => {
+    getGalleryImagesForPage("gallery").then(setImages);
+  }, []);
 
   return (
     <div className="bg-ivory pt-32 pb-24 sm:pt-40 sm:pb-32">

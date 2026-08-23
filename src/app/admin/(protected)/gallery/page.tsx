@@ -1,14 +1,22 @@
-import type { Metadata } from "next";
-import { requireAdmin } from "@/lib/admin/auth";
-import { createClient } from "@/lib/supabase/server";
+"use client";
+
+import { useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { useRequireRole } from "@/lib/admin/use-admin";
 import { GalleryManager } from "@/components/admin/gallery-manager";
+import type { GalleryImage } from "@/lib/supabase/types";
 
-export const metadata: Metadata = { title: "Galeri" };
+export default function GalleryPage() {
+  const admin = useRequireRole(["owner", "admin"]);
+  const [images, setImages] = useState<GalleryImage[]>([]);
 
-export default async function GalleryPage() {
-  const admin = await requireAdmin(["owner", "admin"]);
-  const supabase = await createClient();
-  const { data } = await supabase.from("gallery_images").select("*").order("sort_order");
+  useEffect(() => {
+    createClient()
+      .from("gallery_images")
+      .select("*")
+      .order("sort_order")
+      .then(({ data }) => setImages(data ?? []));
+  }, []);
 
   return (
     <div>
@@ -18,7 +26,7 @@ export default async function GalleryPage() {
         Çalışmalar&rdquo; şeridi buradan yönetilmez — kasıtlı olarak koda gömülüdür.
       </p>
       <div className="mt-8">
-        <GalleryManager images={data ?? []} canDelete={admin.role === "owner"} />
+        <GalleryManager images={images} canDelete={admin.role === "owner"} />
       </div>
     </div>
   );

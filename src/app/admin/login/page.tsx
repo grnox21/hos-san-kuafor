@@ -1,15 +1,29 @@
-import type { Metadata } from "next";
-import { redirect } from "next/navigation";
-import { getCurrentAdmin } from "@/lib/admin/auth";
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { LoginForm } from "@/components/admin/login-form";
 
-export const metadata: Metadata = { title: "Yönetici Girişi" };
-
-export default async function AdminLoginPage() {
+export default function AdminLoginPage() {
+  const router = useRouter();
   const configured = isSupabaseConfigured();
-  const admin = configured ? await getCurrentAdmin() : null;
-  if (admin) redirect("/admin");
+  const [checking, setChecking] = useState(configured);
+
+  useEffect(() => {
+    if (!configured) return;
+    let cancelled = false;
+    createClient()
+      .auth.getUser()
+      .then(({ data: { user } }) => {
+        if (!cancelled && user) router.replace("/admin");
+        else if (!cancelled) setChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [configured, router]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-neutral-50 px-4 font-sans">
@@ -18,9 +32,7 @@ export default async function AdminLoginPage() {
           <p className="font-display text-2xl text-neutral-900">San Coiffure</p>
           <p className="mt-1 text-xs uppercase tracking-wide text-neutral-400">Yönetim Paneli</p>
         </div>
-        {configured ? (
-          <LoginForm />
-        ) : (
+        {!configured ? (
           <div className="rounded-md border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
             <p className="font-medium">Supabase henüz yapılandırılmadı.</p>
             <p className="mt-2 text-amber-800">
@@ -31,6 +43,12 @@ export default async function AdminLoginPage() {
               bakın.
             </p>
           </div>
+        ) : checking ? (
+          <div className="rounded-md border border-neutral-200 bg-white p-6 text-center text-sm text-neutral-400">
+            Yükleniyor…
+          </div>
+        ) : (
+          <LoginForm />
         )}
       </div>
     </div>

@@ -2,24 +2,39 @@
 
 Luxury editorial website + admin dashboard for **San Kuaför Bahçeşehir**. Built with Next.js 16 (App Router, React 19) and Supabase (Postgres, Auth, Storage).
 
+**Static export**: `next build` produces plain HTML/CSS/JS in `out/` — no
+Node.js server involved at all. That directory's *contents* (not the
+folder itself) are what you upload to a plain host's `public_html`. There
+is no build step on the server; you build locally (or in CI) and upload
+the result. See "Deploying" below.
+
+Every piece that used to run server-side (Server Actions, the `/admin`
+auth guard, data fetching) now runs in the visitor's browser, calling
+Supabase directly with the public anon key. Row Level Security in
+`supabase/migrations/0001_init.sql` is what actually enforces who can read
+or write what — that hasn't changed; only *where* the calls originate
+from has (browser instead of a Next.js server). See "What changed" below
+for the handful of things this trades away.
+
 ## Stack
 
-- **Next.js 16** (App Router, Server Components by default, Turbopack)
+- **Next.js 16** (App Router, static export — `output: 'export'` in `next.config.ts`)
 - **Tailwind CSS v4** — design tokens in `src/app/globals.css`
 - **Framer Motion** — the site's motion system (`src/lib/motion.ts`)
-- **Supabase** — Postgres database, Auth (admin logins), Storage (staff photos, gallery)
+- **Supabase** — Postgres database, Auth (admin logins), Storage (staff photos, gallery) — called directly from the browser everywhere
 - **TypeScript** throughout
 
 ## Project structure
 
 ```
 src/app/(site)/          Public marketing site (home, /randevu, /galeri)
-src/app/admin/login/     Admin sign-in (outside the auth guard)
-src/app/admin/(protected)/  Admin dashboard — every route requires a session
+src/app/admin/login/     Admin sign-in
+src/app/admin/(protected)/  Admin dashboard — client-side auth guard (src/lib/admin/use-admin.tsx)
 src/components/          UI split by area: ui/, home/, booking/, admin/
-src/lib/admin/           Admin auth guard, server actions, action-result type
-src/lib/supabase/        Typed clients (browser/server/admin), queries, types
+src/lib/admin/           Client auth hook/guard, client-callable actions, action-result type
+src/lib/supabase/        Typed browser client, client-side queries, types
 supabase/migrations/     SQL — schema, RLS policies, RPCs, storage buckets
+supabase/functions/      Optional Supabase Edge Function (hold-cleanup/reminder cron — see below)
 supabase/seed.sql        Starter services + site settings (safe to re-run)
 ```
 
@@ -35,11 +50,13 @@ supabase/seed.sql        Starter services + site settings (safe to re-run)
    values (the `service_role` key is server-only — never expose it to the
    browser, never commit it).
 
-The public site and `/randevu` booking flow work as soon as the anon key is
-set (they read services/staff/gallery with public RLS policies and book
-through two SECURITY DEFINER RPCs). The `/admin` dashboard additionally
-needs the service-role key for creating staff logins and cleaning up
-Storage on delete.
+The public site, `/randevu` booking flow, and the entire `/admin` dashboard
+all work with just the anon key (public RLS policies for the marketing
+site + booking RPCs; `admin_users`-role-checked RLS for the dashboard).
+The `.env.example` `SUPABASE_SERVICE_ROLE_KEY` line is only used by the
+optional Edge Function described under "Reminder / hold-cleanup" below —
+**never** put it in `.env.local` / the site's own environment variables,
+since this is a static site with no server to keep it secret on.
 
 ### Create the first Owner account
 
@@ -52,10 +69,15 @@ directly in Supabase:
    ```sql
    insert into admin_users (auth_user_id, role) values ('<uuid>', 'owner');
    ```
-3. Sign in at `/admin/login`. From there, the Owner can add Admin and Staff
-   accounts through **Ekip → Hesap Aç** (staff logins) — Admin-role accounts
-   still need the same manual `admin_users` insert today; wiring an
-   in-dashboard "invite Admin" flow is a reasonable next step.
+3. Sign in at `/admin/login`.
+
+Every other Admin/Staff account is created the same manual way (steps 1–2
+above, with `role` = `'admin'` or `'staff'` — a `staff` row also needs
+`staff_id` set to that person's row in `staff_members`). The dashboard's
+**Ekip → Hesap Aç** button used to do this for staff logins automatically;
+it can't in the static build, because creating a Supabase Auth user needs
+the service-role key, which can never be shipped to a browser. See "What
+changed" below.
 
 ## 2. Local development
 
@@ -68,57 +90,104 @@ Visit `http://localhost:3000`. Without Supabase configured, the marketing
 site still renders (with its designed empty states) and `/admin/login`
 shows a setup notice instead of crashing.
 
-## 3. Deploying to Hostinger
+## 3. Deploying (static export → any plain host, e.g. Hostinger public_html)
 
-This app needs a Node.js server (Server Components, Server Actions, the
-`/admin` auth middleware) — it is **not** a static site. Hostinger supports
-this via:
+There is **no server-side build step on the host at all** — you build the
+static site locally (or in CI) and upload the *result*.
 
-- **Hostinger Cloud hosting** (Startup/Professional/Enterprise) with the
-  Node.js Application feature in hPanel. That feature runs `node
-  <startup file>` directly rather than `next start`, so this repo ships
-  `server.js` at the root for exactly that — set it as the startup file.
-  Steps:
-  1. **hPanel → Websites → your site → Advanced → Node.js → Create
-     Application.**
-  2. Node.js version: 20 or 22. Application mode: **Production**.
-  3. Application root: the folder this repo is deployed into (get the code
-     there via hPanel's Git integration, or `git clone` over SSH — Cloud
-     plans include SSH access).
-  4. Application startup file: `server.js`.
-  5. Add every variable from `.env.local` in that screen's **Environment
-     variables** section.
-  6. Hostinger auto-runs `npm install`; you still need `npm run build` once
-     after every deploy (before the app is (re)started) — run it over SSH,
-     or in the "Run NPM script" control if your hPanel version has one.
-  7. Save/Restart the application, then point the domain (or a subdomain)
-     at it from the same Node.js screen.
-- **A Hostinger VPS**: `npm ci && npm run build`, then run `npm run start`
-  (or `node server.js`) behind a process manager (pm2/systemd) and a
-  reverse proxy (nginx) for TLS — the standard Next.js production
-  deployment, full SSH control.
+1. Copy `.env.example` to `.env.local`, fill in `NEXT_PUBLIC_SUPABASE_URL`
+   and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (these two get baked into the built
+   JS — that's expected and safe, they're meant to be public). Leave
+   `SUPABASE_SERVICE_ROLE_KEY` **unset** — see the warning in §1.
+2. Build:
+   ```bash
+   npm install
+   npm run build
+   ```
+   This produces a static site in `out/`.
+3. Upload the **contents** of `out/` (not the `out` folder itself) into
+   your host's web root — on Hostinger shared/business hosting, that's
+   `public_html`, via File Manager or FTP/SFTP. `out/.htaccess` (Apache
+   rewrite rules so clean URLs like `/admin` resolve to `admin.html`) goes
+   up with everything else — don't skip it, extensionless routes 404
+   without it on Apache.
+4. Point the domain's DNS at that hosting target (already the case if
+   Hostinger is both the domain registrar and the host).
 
-Point the domain's DNS at the hosting target and set `NEXT_PUBLIC_*` /
-`SUPABASE_*` env vars on the server exactly as in `.env.local`.
+To publish a content or code change: edit, `npm run build` again, re-upload
+`out/`'s contents (overwrite). There's no "redeploy" button — a stale
+`out/` on the server is just whatever was last uploaded.
 
-### Reminder / hold-cleanup cron
+If your Hostinger plan happens to also offer a **Node.js Application**
+feature (hPanel → Advanced → Node.js) and a full Next.js server is ever
+wanted back instead of this static build, that's a real alternative
+architecture, not a config flag on this one — it would mean reverting
+`output: 'export'` in `next.config.ts` and moving the client-side
+actions/auth-guard/data-fetching in `src/lib/admin/`, `src/lib/booking/`,
+and the page components back to Server Actions/Server Components. Not
+attempted here since a plain static host was the explicit target.
+
+### Reminder / hold-cleanup job (optional)
 
 `/randevu` reserves a slot the instant a visitor picks it (a "hold" —
 `hold_expires_at` a few minutes out) so nobody else can grab it while the
 visitor fills in their details; confirming re-validates and clears it.
-Two follow-up jobs need to run on a schedule and aren't covered by the app
-server itself:
+Two follow-up jobs used to run on a schedule via a Next.js API route; a
+static site has no server to host that route on any more, so they moved to
+a **Supabase Edge Function** instead — `supabase/functions/cron-reminders/`
+(same logic, ported to Deno):
 
 1. Release holds nobody confirmed in time, so their slots free up again.
 2. Send each upcoming appointment its one pre-visit reminder — never twice.
 
-Both are handled by `GET /api/cron/reminders`. Set `CRON_SECRET` in your env
-(any long random string), then point a scheduler at
-`https://your-domain/api/cron/reminders?secret=<CRON_SECRET>` every 5–10
-minutes — Hostinger's **Cron Jobs** panel (`curl` the URL) or a Supabase
-Scheduled Function both work. Without this configured, expired holds still
-stop blocking availability (RPCs ignore them once `hold_expires_at` has
-passed) but stale hold rows won't be cleaned up and reminders won't be sent.
+This step is optional, not required to launch: even without it, expired
+holds already stop blocking availability on their own (the booking RPCs
+ignore any hold once `hold_expires_at` has passed) — skipping it just
+means stale hold rows accumulate in the `appointments` table instead of
+being cleaned up, and reminders (a bookkeeping flag only right now — see
+"What changed" below, no real WhatsApp send exists yet either way) don't
+get marked sent. To wire it up:
+
+```bash
+supabase functions deploy cron-reminders   # needs the Supabase CLI, logged in and linked
+supabase secrets set CRON_SECRET=<any long random string>
+```
+
+Then point any scheduler — Supabase's own Cron (Dashboard → Edge Functions
+→ cron-reminders → add a schedule) or an external one — at
+`https://<project-ref>.functions.supabase.co/cron-reminders?secret=<CRON_SECRET>`
+every 5–10 minutes.
+
+## What changed moving to a static export
+
+A handful of things that needed a server no longer have one to run on.
+Everything else — the whole public site, the full booking flow, and the
+entire admin dashboard's day-to-day use — works exactly as before, just
+called straight from the browser instead of through Next.js Server Actions
+(same RLS-enforced Supabase access either way). What's different:
+
+- **Creating a staff login** (Ekip → Hesap Aç in the dashboard) needs
+  `auth.admin.createUser`, a service-role-only API that can never run in a
+  browser. Do it manually instead — see "Create the first Owner account"
+  above (same steps, any role).
+- **Deleting a staff photo or gallery image** removes the database row
+  (so it disappears from the site immediately) but no longer also purges
+  the file from Supabase Storage — that cleanup used the service-role
+  client too. Harmless — the orphaned file just sits in the bucket,
+  unlinked — but worth an occasional manual clear-out from the Supabase
+  Dashboard → Storage if it matters.
+- **The reminder/hold-cleanup job** moved from a Next.js API route to an
+  optional Supabase Edge Function — see above.
+- **Content fetched from Supabase (services, staff, gallery, working
+  hours, etc.) is fetched live in each visitor's browser**, not baked into
+  the HTML at build time — so admin edits show up on the next page load
+  everywhere, with no rebuild/re-upload needed. (Only actual code changes
+  need a rebuild.)
+- A couple of pages (`/randevu`, `/galeri`) had to move their `<title>`/
+  meta description into a small sibling `layout.tsx` (still baked in at
+  build time) since the page itself became a Client Component; per-page
+  `<title>`s on the admin dashboard's pages were dropped (they all just
+  show the site's default title) — cosmetic only, not indexed pages.
 
 ## 4. What's real vs. placeholder right now
 
@@ -140,15 +209,18 @@ passed) but stale hold rows won't be cleaned up and reminders won't be sent.
   were invented for a real business.
 - **WhatsApp notifications**: the settings screen and its toggles are fully
   wired to the database; the actual provider call (Meta Cloud API/Twilio)
-  is stubbed pending real credentials — see
-  `src/lib/admin/actions/settings.ts` and
-  `src/lib/notifications/notify.ts` (the single call-out point both the
-  booking-confirm flow and the reminder cron use).
+  was never implemented pending real credentials, and isn't reachable at
+  all from this static build even once configured — see
+  `src/lib/admin/actions/settings.ts`'s `sendTestWhatsAppMessage` and
+  the "What changed" note above (provider credentials need a server to
+  stay secret on; a Supabase Edge Function is the natural place for this
+  too, following the same pattern as `cron-reminders`).
 - **Booking hold mechanism** (`supabase/migrations/0003_booking_holds.sql`,
-  `src/lib/booking/actions.ts`, `/api/cron/reminders`) is fully real: a
-  slot is reserved server-side the moment it's picked, re-validated
-  independently at confirm time, and released automatically if the visitor
-  never finishes — see "Reminder / hold-cleanup cron" above.
+  `src/lib/booking/actions.ts`) is fully real: a slot is reserved the
+  moment it's picked (via a SECURITY DEFINER RPC, safe to call with the
+  anon key), re-validated independently at confirm time, and released
+  automatically if the visitor never finishes — see "Reminder /
+  hold-cleanup job" above for the (optional) scheduled cleanup half.
 
 ## 5. Roles
 

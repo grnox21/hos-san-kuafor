@@ -1,11 +1,10 @@
-import type { Metadata } from "next";
-import { requireAdmin } from "@/lib/admin/auth";
+"use client";
+
+import { useRequireRole } from "@/lib/admin/use-admin";
 import { ReportView } from "@/components/admin/report-view";
 
-export const metadata: Metadata = { title: "Ciro Raporu" };
-
-export default async function ReportPage() {
-  await requireAdmin(["owner"]);
+export default function ReportPage() {
+  useRequireRole(["owner"]);
   return (
     <div>
       <h1 className="font-display text-2xl text-neutral-900">Ciro Raporu</h1>

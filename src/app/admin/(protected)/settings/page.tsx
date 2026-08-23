@@ -1,9 +1,9 @@
-import type { Metadata } from "next";
-import { requireAdmin } from "@/lib/admin/auth";
-import { createClient } from "@/lib/supabase/server";
-import { SettingsForm } from "@/components/admin/settings-form";
+"use client";
 
-export const metadata: Metadata = { title: "Site Ayarları" };
+import { useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { useRequireRole } from "@/lib/admin/use-admin";
+import { SettingsForm } from "@/components/admin/settings-form";
 
 const FIELDS = [
   { key: "business_name", label: "İşletme Adı" },
@@ -22,18 +22,28 @@ const FIELDS = [
   { key: "seo_description", label: "SEO Açıklaması" },
 ] as const;
 
-export default async function SettingsPage() {
-  await requireAdmin(["owner", "admin"]);
-  const supabase = await createClient();
-  const { data } = await supabase.from("site_settings").select("key, value");
-  const values = Object.fromEntries((data ?? []).map((row) => [row.key, row.value ?? ""]));
+export default function SettingsPage() {
+  useRequireRole(["owner", "admin"]);
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    createClient()
+      .from("site_settings")
+      .select("key, value")
+      .then(({ data }) => {
+        setValues(Object.fromEntries((data ?? []).map((row) => [row.key, row.value ?? ""])));
+        setLoading(false);
+      });
+  }, []);
 
   return (
     <div>
       <h1 className="font-display text-2xl text-neutral-900">Site Ayarları</h1>
       <p className="mt-1 text-sm text-neutral-500">Genel iletişim ve SEO bilgileri.</p>
       <div className="mt-8 max-w-2xl">
-        <SettingsForm fields={FIELDS} initialValues={values} />
+        {/* SettingsForm seeds its form state from initialValues on mount — must not render before the fetch resolves. */}
+        {!loading && <SettingsForm fields={FIELDS} initialValues={values} />}
       </div>
     </div>
   );

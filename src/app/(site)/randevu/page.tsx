@@ -1,17 +1,26 @@
-import type { Metadata } from "next";
+"use client";
+
+import { useEffect, useState } from "react";
 import { Container } from "@/components/ui/container";
 import { Eyebrow } from "@/components/ui/section";
 import { BookingWizard } from "@/components/booking/booking-wizard";
-import { getActiveServices, getActiveStaff } from "@/lib/supabase/queries";
+import { getActiveServices, getActiveStaff } from "@/lib/supabase/queries-client";
 import { siteConfig } from "@/lib/site-config";
+import type { Service, StaffMember } from "@/lib/supabase/types";
 
-export const metadata: Metadata = {
-  title: "Randevu Al",
-  description: "San Coiffure Bahçeşehir'de birkaç adımda randevunuzu oluşturun.",
-};
+export default function BookingPage() {
+  // Client-fetched for the same reason as Team/Gallery: a static export has
+  // no server to re-run a build-time query, and availability genuinely
+  // needs to be live, not frozen at the last build.
+  const [services, setServices] = useState<Service[]>([]);
+  const [staff, setStaff] = useState<StaffMember[]>([]);
 
-export default async function BookingPage() {
-  const [services, staff] = await Promise.all([getActiveServices(), getActiveStaff()]);
+  useEffect(() => {
+    Promise.all([getActiveServices(), getActiveStaff()]).then(([s, st]) => {
+      setServices(s);
+      setStaff(st);
+    });
+  }, []);
 
   return (
     <div className="bg-ivory pt-32 pb-24 sm:pt-40 sm:pb-32">
