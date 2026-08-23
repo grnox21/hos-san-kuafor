@@ -3,7 +3,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
 import type { AdminRole } from "@/lib/supabase/types";
 
 export type CurrentAdmin = {
@@ -15,45 +14,19 @@ export type CurrentAdmin = {
 };
 
 /**
- * Client-side twin of the old `requireAdmin()` / `getCurrentAdmin()`
- * (`@/lib/admin/auth`, which needed the cookie-bound server client — no
- * server exists in a static export). Resolves the signed-in admin's role
- * from `admin_users` the same way; still backed by the same RLS policies,
- * so this is a UX guard, not the security boundary — the database enforces
- * that regardless of what this hook decides.
+ * Client-side session check — the PHP backend's /api/endpoints/auth_me.php
+ * resolves role/staffId/staffName from admin_users server-side in one call
+ * (based on the PHP session cookie), so there's nothing further to look up
+ * here. This is a UX guard, not the security boundary: every admin_users
+ * check that matters is re-enforced by hostinger-backend/api/table.php's
+ * per-table permission map regardless of what this hook decides.
  */
 async function resolveCurrentAdmin(): Promise<CurrentAdmin | null> {
-  if (!isSupabaseConfigured()) return null;
   const supabase = createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return null;
-
-  const { data: adminRow } = await supabase
-    .from("admin_users")
-    .select("role, staff_id")
-    .eq("auth_user_id", user.id)
-    .maybeSingle();
-  if (!adminRow) return null;
-
-  let staffName: string | null = null;
-  if (adminRow.staff_id) {
-    const { data: staffRow } = await supabase
-      .from("staff_members")
-      .select("name")
-      .eq("id", adminRow.staff_id)
-      .maybeSingle();
-    staffName = staffRow?.name ?? null;
-  }
-
-  return {
-    userId: user.id,
-    email: user.email ?? null,
-    role: adminRow.role,
-    staffId: adminRow.staff_id,
-    staffName,
-  };
+  return user;
 }
 
 const AdminContext = createContext<CurrentAdmin | null>(null);

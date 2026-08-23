@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/client";
 import { ok, fail, type ActionResult } from "@/lib/admin/action-result";
 
-// Client-callable (static export) — see services.ts for the RLS note.
+// Client-callable — see services.ts for the permission note.
 
 export async function saveSiteSettings(values: Record<string, string>): Promise<ActionResult> {
   const supabase = createClient();
@@ -37,15 +37,16 @@ export async function saveWhatsAppSettings(input: WhatsAppSettingsInput): Promis
 /**
  * Real provider credentials (API tokens, account IDs) must stay
  * server-only — never in a client bundle, this form, or the database (spec
- * §k). A static export has no server to hold them on, so sending a real
- * test message isn't available here at all; wire this back up to a small
- * server endpoint (e.g. a Supabase Edge Function reading the token from its
- * own environment) if a real WhatsApp Business API integration is added
- * later.
+ * §k). There is a real, always-on PHP server now (hostinger-backend/api/)
+ * that COULD hold such a secret in its own config.php and send a real test
+ * message — this just isn't wired up to a specific WhatsApp Business API
+ * provider without live credentials to build and test against. Add a
+ * hostinger-backend/api/endpoints/whatsapp_send_test.php reading the token
+ * from config.php, and call it here, when a real provider is configured.
  */
 export async function sendTestWhatsAppMessage(recipientPhone: string): Promise<ActionResult> {
   void recipientPhone;
   return fail(
-    "Şu an yalnızca click-to-chat bağlantısı aktif. Gerçek API testi bu statik sürümde kullanılamaz — sunucu tarafı bir entegrasyon (ör. Supabase Edge Function) gerekir.",
+    "Şu an yalnızca click-to-chat bağlantısı aktif (gerçek API yapılandırılmadı).",
   );
 }

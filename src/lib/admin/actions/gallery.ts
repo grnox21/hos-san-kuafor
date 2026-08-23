@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/client";
 import { ok, fail, type ActionResult } from "@/lib/admin/action-result";
 
-// Client-callable (static export) — see services.ts for the RLS note.
+// Client-callable — see services.ts for the permission note.
 
 export const GALLERY_PAGES = [
   { value: "gallery", label: "Galeri" },
@@ -27,17 +27,10 @@ export async function updateGalleryImagePages(id: string, pages: string[]): Prom
   return ok(undefined, "Görünürlük güncellendi.");
 }
 
-/**
- * Owner only (RLS-enforced). The original server version also purged the
- * file from Storage via the service-role client — a static export has no
- * server to hold that key on, so this version only deletes the DB row
- * (RLS-safe with the anon key). The file itself is left behind in the
- * `gallery` bucket; it just won't be linked/shown anywhere. Clear it out
- * occasionally from the Supabase Dashboard → Storage if that matters.
- */
+/** Owner only (backend-enforced) — also purges the file from Storage. */
 export async function deleteGalleryImage(id: string, storagePath: string): Promise<ActionResult> {
-  void storagePath;
   const supabase = createClient();
+  await supabase.storage.from("gallery").remove([storagePath]);
   const { error } = await supabase.from("gallery_images").delete().eq("id", id);
   if (error) return fail("Görsel silinemedi.");
   return ok(undefined, "Görsel silindi.");

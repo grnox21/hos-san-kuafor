@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/client";
 import { ok, fail, type ActionResult } from "@/lib/admin/action-result";
 
-// Client-callable (static export) — see services.ts for the RLS note.
+// Client-callable — see services.ts for the permission note.
 // Both operations here are owner-only per RLS.
 
 /** Deleting a customer never touches their past appointments (snapshot data survives). */

@@ -1,11 +1,12 @@
 import { createClient } from "@/lib/supabase/client";
 import { ok, fail, type ActionResult } from "@/lib/admin/action-result";
 
-// Client-callable (static export — no Next.js server to run "use server"
-// actions on). Every write here is still enforced by RLS ("admin/owner
-// write services" / "owner delete services" in 0001_init.sql) regardless
-// of who calls it or from where — the UI's role checks are for UX, not
-// the actual security boundary.
+// Client-callable — talks to hostinger-backend/api/table.php over fetch
+// (via the src/lib/supabase/client.ts shim). Every write here is still
+// enforced server-side by that endpoint's per-table permission map
+// ("admin_or_owner"/"owner" for services — see its $TABLES config)
+// regardless of who calls it or from where — the UI's role checks are for
+// UX, not the actual security boundary.
 
 export type ServiceInput = {
   name: string;
@@ -47,7 +48,7 @@ export async function updateService(id: string, input: ServiceInput): Promise<Ac
   return ok(undefined, "Hizmet güncellendi.");
 }
 
-/** Owner only (RLS-enforced). */
+/** Owner only (backend-enforced). */
 export async function deleteService(id: string): Promise<ActionResult> {
   const supabase = createClient();
   const { error } = await supabase.from("services").delete().eq("id", id);

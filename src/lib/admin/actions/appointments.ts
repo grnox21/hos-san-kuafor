@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/client";
 import { ok, fail, type ActionResult } from "@/lib/admin/action-result";
 import type { AppointmentStatus } from "@/lib/supabase/types";
 
-// Client-callable (static export) — see services.ts for the RLS note.
+// Client-callable — see services.ts for the permission note.
 // "read/write/update appointments" RLS scopes a staff-role caller to their
 // own rows automatically; the old requireAdmin() calls here were on top of
 // that, not instead of it.
@@ -47,7 +47,7 @@ export async function createAdminAppointment(input: {
   return ok(undefined, "Randevu oluşturuldu.");
 }
 
-/** Owner only (RLS-enforced) — permanent delete, separate from cancel. */
+/** Owner only (backend-enforced) — permanent delete, separate from cancel. */
 export async function deleteAppointment(id: string): Promise<ActionResult> {
   const supabase = createClient();
   const { error } = await supabase.from("appointments").delete().eq("id", id);
@@ -55,7 +55,7 @@ export async function deleteAppointment(id: string): Promise<ActionResult> {
   return ok(undefined, "Randevu kalıcı olarak silindi.");
 }
 
-/** Owner only (RLS-enforced) — bulk delete every appointment whose end_at is in the past. */
+/** Owner only (backend-enforced) — bulk delete every appointment whose end_at is in the past. */
 export async function deletePastAppointments(): Promise<ActionResult<{ count: number }>> {
   const supabase = createClient();
   const { data, error } = await supabase.from("appointments").delete().lt("end_at", new Date().toISOString()).select("id");

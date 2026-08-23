@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/client";
 import { ok, fail, type ActionResult } from "@/lib/admin/action-result";
 
-// Client-callable (static export) — see services.ts for the RLS note.
+// Client-callable — see services.ts for the permission note.
 
 export type StaffInput = {
   name: string;
@@ -84,46 +84,50 @@ export async function uploadStaffGalleryPhoto(staffId: string, formData: FormDat
   return ok(undefined, "Fotoğraf eklendi.");
 }
 
-/**
- * Owner only (RLS-enforced). The original server version also purged
- * Storage files via the service-role client — see gallery.ts's
- * deleteGalleryImage for why that's dropped here; same tradeoff (orphaned
- * files stay in the `staff-photos` bucket, unlinked and harmless).
- */
+/** Owner only (backend-enforced) — also purges the Storage files (profile photo + gallery) before deleting the row. */
 export async function deleteStaff(id: string): Promise<ActionResult> {
   const supabase = createClient();
+
+  const { data: photos } = await supabase.from("staff_photos").select("storage_path").eq("staff_id", id);
+  const { data: staffRow } = await supabase.from("staff_members").select("photo_url").eq("id", id).maybeSingle();
+
+  const paths = (photos ?? []).map((p) => p.storage_path);
+  const photoUrl = staffRow?.photo_url;
+  if (photoUrl) {
+    // photo_url is a full "/uploads/staff-photos/<path>" URL — storage.remove() wants just <path>.
+    const marker = "/uploads/staff-photos/";
+    const idx = photoUrl.indexOf(marker);
+    if (idx !== -1) paths.push(photoUrl.slice(idx + marker.length));
+  }
+  if (paths.length > 0) {
+    await supabase.storage.from("staff-photos").remove(paths);
+  }
+
   const { error } = await supabase.from("staff_members").delete().eq("id", id);
   if (error) return fail("Ekip üyesi silinemedi.");
   return ok(undefined, "Ekip üyesi silindi.");
 }
 
-/** Owner only (RLS-enforced). See deleteStaff above re: Storage cleanup. */
+/** Owner only (backend-enforced). */
 export async function deleteStaffPhoto(photoId: string, storagePath: string): Promise<ActionResult> {
-  void storagePath;
   const supabase = createClient();
+  await supabase.storage.from("staff-photos").remove([storagePath]);
   const { error } = await supabase.from("staff_photos").delete().eq("id", photoId);
   if (error) return fail("Fotoğraf silinemedi.");
   return ok(undefined, "Fotoğraf silindi.");
 }
 
-/**
- * Creating a staff login needs `auth.admin.createUser` — a service-role-only
- * API that can never run in a browser (the key would be exposed to every
- * visitor). A static export has no server to hold that key on, so this
- * can't be done from the dashboard UI here.
- *
- * To give a staff member their own login: Supabase Dashboard →
- * Authentication → Users → Add user (set email + password, confirm the
- * email), then Table Editor → admin_users → insert a row with that user's
- * new `auth_user_id`, `role = 'staff'`, and `staff_id` = this person's row
- * in `staff_members`.
- */
+/** Creates a login for a staff member (hostinger-backend/api/endpoints/staff_login_create.php). */
 export async function createStaffLogin(staffId: string, email: string, password: string): Promise<ActionResult> {
-  void staffId;
-  void email;
-  void password;
-  return fail(
-    "Bu statik sürümde giriş hesabı buradan oluşturulamaz. Supabase Dashboard → Authentication → Users → Add user, " +
-      "sonra Table Editor → admin_users tablosuna elle bir satır ekleyin (role: staff, staff_id: bu ekip üyesi).",
-  );
+  const res = await fetch("/api/endpoints/staff_login_create.php", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ staffId, email, password }),
+  });
+  const json = await res.json();
+  if (json.error) {
+    return fail(json.error.message === "Bu e-posta zaten kayıtlı." ? json.error.message : "Hesap oluşturulamadı.");
+  }
+  return ok(undefined, "Giriş hesabı oluşturuldu.");
 }

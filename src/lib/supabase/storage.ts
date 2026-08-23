@@ -1,5 +1,4 @@
-/** Builds a public Storage URL for a bucket + relative object path. */
+/** Builds a public URL for a file previously uploaded via createClient().storage — see hostinger-backend/api/upload.php (writes into ../uploads/<bucket>/<path>, served back out as a plain static file by Apache, a public sibling of the api/ folder). */
 export function getPublicStorageUrl(bucket: string, path: string) {
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-  return `${base}/storage/v1/object/public/${bucket}/${path}`;
+  return `/uploads/${bucket}/${path}`;
 }

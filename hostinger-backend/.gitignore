@@ -1,0 +1,9 @@
+# Real credentials — copy api/config.example.php to api/config.php and
+# fill it in locally / on the server; never commit it.
+api/config.php
+
+# Uploaded files — real content lives on the server, not in this repo.
+uploads/staff-photos/*
+uploads/gallery/*
+!uploads/staff-photos/.gitkeep
+!uploads/gallery/.gitkeep

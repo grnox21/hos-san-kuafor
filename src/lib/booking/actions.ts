@@ -1,10 +1,10 @@
 import { createClient } from "@/lib/supabase/client";
 import { ok, fail, type ActionResult } from "@/lib/admin/action-result";
 
-// Client-callable (static export — no server to run "use server" actions
-// on). Both RPCs are SECURITY DEFINER (0003_booking_holds.sql) specifically
-// so they're safe to call straight from the browser with the anon key —
-// that hasn't changed, only where the call originates from.
+// Client-callable — talks to hostinger-backend/api/endpoints/rpc_*.php
+// over fetch (via the src/lib/supabase/client.ts shim). Both RPC endpoints
+// re-validate everything server-side (slot conflicts, hold expiry) — the
+// browser is never trusted with anything security-relevant here.
 
 export type HoldResult = {
   appointmentId: string;
@@ -49,13 +49,10 @@ export async function releaseHold(appointmentId: string): Promise<void> {
 
 /**
  * Fills in contact info, re-validates availability, and finalizes the
- * booking. The original server version also fired a same-request WhatsApp
- * notification via the service-role client afterwards — a static export
- * has no server to hold that key on, so that step is dropped here. The
- * booking itself still completes normally; the salon just won't get an
- * automatic ping. If that matters, wire notifications up as a Supabase
- * Database Webhook on `appointments` (status → confirmed) calling an Edge
- * Function instead — that runs entirely outside this frontend.
+ * booking. No WhatsApp notification fires afterwards — real provider
+ * delivery was never implemented against live credentials (see
+ * src/lib/admin/actions/settings.ts's sendTestWhatsAppMessage); the
+ * booking itself completes normally regardless.
  */
 export async function confirmHold(input: {
   appointmentId: string;
